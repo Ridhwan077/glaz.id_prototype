@@ -1,0 +1,107 @@
+import axios from 'axios';
+
+const api = axios.create({
+  baseURL: '/api',
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+// Request interceptor - add JWT token
+api.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem('glazid_token');
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
+// Response interceptor - handle 401
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('glazid_token');
+      localStorage.removeItem('glazid_user');
+      window.location.href = '/login';
+    }
+    return Promise.reject(error);
+  }
+);
+
+export default api;
+
+// Auth API
+export const authAPI = {
+  login: (username, password) => api.post('/auth/login', { username, password }),
+  me: () => api.get('/auth/me'),
+};
+
+// Customer API
+export const customerAPI = {
+  getAll: (params) => api.get('/customers', { params }),
+  getById: (id) => api.get(`/customers/${id}`),
+  create: (data) => api.post('/customers', data),
+  update: (id, data) => api.put(`/customers/${id}`, data),
+  delete: (id) => api.delete(`/customers/${id}`),
+};
+
+// Vehicle API
+export const vehicleAPI = {
+  getByCustomer: (customerId) => api.get(`/customers/${customerId}/vehicles`),
+  getById: (id) => api.get(`/vehicles/${id}`),
+  create: (data) => api.post('/vehicles', data),
+  update: (id, data) => api.put(`/vehicles/${id}`, data),
+  delete: (id) => api.delete(`/vehicles/${id}`),
+};
+
+// Service Package API
+export const serviceAPI = {
+  getCategories: () => api.get('/services/categories'),
+  getPackages: (params) => api.get('/services/packages', { params }),
+  getPackageById: (id) => api.get(`/services/packages/${id}`),
+  getPrice: (packageId, vehicleSize) => api.get(`/services/packages/${packageId}/price/${vehicleSize}`),
+  createCategory: (data) => api.post('/services/categories', data),
+  updateCategory: (id, data) => api.put(`/services/categories/${id}`, data),
+  createPackage: (data) => api.post('/services/packages', data),
+  updatePackage: (id, data) => api.put(`/services/packages/${id}`, data),
+  updatePrice: (packageId, data) => api.put(`/services/packages/${packageId}/prices`, data),
+};
+
+// Booking API
+export const bookingAPI = {
+  getAll: (params) => api.get('/bookings', { params }),
+  getById: (id) => api.get(`/bookings/${id}`),
+  create: (data) => api.post('/bookings', data),
+  update: (id, data) => api.put(`/bookings/${id}`, data),
+  updateStatus: (id, status) => api.patch(`/bookings/${id}/status`, { status }),
+  delete: (id) => api.delete(`/bookings/${id}`),
+  getByDate: (date) => api.get('/bookings', { params: { date } }),
+  getCalendar: (params) => api.get('/bookings/calendar', { params }),
+};
+
+// Staff API
+export const staffAPI = {
+  getAll: () => api.get('/staff'),
+  getById: (id) => api.get(`/staff/${id}`),
+  create: (data) => api.post('/staff', data),
+  update: (id, data) => api.put(`/staff/${id}`, data),
+  getTasks: (staffId, date) => api.get(`/staff/${staffId}/tasks`, { params: { date } }),
+};
+
+// Finance API
+export const financeAPI = {
+  getSummary: (params) => api.get('/finance/summary', { params }),
+  getTransactions: (params) => api.get('/finance/transactions', { params }),
+  createExpense: (data) => api.post('/finance/expenses', data),
+  getMonthlyReport: (year, month) => api.get(`/finance/report/${year}/${month}`),
+};
+
+// Dashboard API
+export const dashboardAPI = {
+  getOwnerDashboard: () => api.get('/dashboard/owner'),
+  getStaffDashboard: () => api.get('/dashboard/staff'),
+};

@@ -1,0 +1,157 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
+import { useToast } from '../components/ui/Toast';
+import { Shield, Lock, User, ArrowRight, Loader2 } from 'lucide-react';
+
+export default function Login() {
+  const [username, setUsername] = useState('owner');
+  const [password, setPassword] = useState('admin123');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const { showToast } = useToast();
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+
+    try {
+      const userData = await login(username, password);
+      showToast(`Selamat datang kembali, ${userData.fullName}!`, 'success');
+      navigate('/');
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Gagal masuk. Periksa username dan password Anda.';
+      setError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleQuickLogin = (user, pass) => {
+    setUsername(user);
+    setPassword(pass);
+  };
+
+  return (
+    <div className="min-h-screen bg-page-bg flex flex-col justify-center items-center px-4 relative overflow-hidden">
+      {/* Background Glow */}
+      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-primary/20 rounded-full blur-3xl pointer-events-none" />
+
+      <div className="w-full max-w-md z-10">
+        {/* Brand */}
+        <div className="text-center mb-8">
+          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-card-bg border border-border-light mb-4 shadow-lg">
+            <Shield className="w-6 h-6 text-emerald-400" />
+          </div>
+          <h1 className="text-3xl font-heading font-black tracking-widest text-text-primary">
+            GLAZ.ID
+          </h1>
+          <p className="text-xs font-label uppercase tracking-[0.3em] text-text-muted mt-1">
+            Automotive Studio Management
+          </p>
+        </div>
+
+        {/* Login Box */}
+        <div className="bg-card-bg/90 backdrop-blur-md border border-border-light rounded-2xl p-8 shadow-2xl">
+          <h2 className="text-lg font-heading font-semibold text-text-primary mb-1">
+            Masuk ke Sistem
+          </h2>
+          <p className="text-xs text-text-secondary mb-6">
+            Gunakan akun Owner atau Staf untuk mengakses sistem operasional
+          </p>
+
+          {error && (
+            <div className="mb-4 p-3 rounded-lg bg-danger/10 border border-danger/30 text-xs text-danger">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-label font-medium text-text-secondary mb-1.5">
+                Username
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  required
+                  placeholder="Masukkan username"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-label font-medium text-text-secondary mb-1.5">
+                Password
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  placeholder="Masukkan password"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full mt-2 py-3 px-4 rounded-lg bg-primary hover:bg-primary-light text-white font-label font-semibold text-sm transition-all duration-200 shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Memverifikasi...</span>
+                </>
+              ) : (
+                <>
+                  <span>Masuk ke Dashboard</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+          </form>
+
+          {/* Quick Demo Login Fillers */}
+          <div className="mt-6 pt-5 border-t border-border/60">
+            <p className="text-[11px] font-label text-text-muted text-center mb-2.5">
+              Pilihan Akun Uji Coba:
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleQuickLogin('owner', 'admin123')}
+                className="px-2.5 py-1.5 rounded bg-card-bg-alt border border-border hover:border-primary/50 text-[11px] text-text-secondary hover:text-text-primary text-center transition-all cursor-pointer"
+              >
+                Owner Studio
+                <span className="block text-[9px] text-text-muted">owner / admin123</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickLogin('ahmad.rizky', 'staff123')}
+                className="px-2.5 py-1.5 rounded bg-card-bg-alt border border-border hover:border-primary/50 text-[11px] text-text-secondary hover:text-text-primary text-center transition-all cursor-pointer"
+              >
+                Staff (Ahmad)
+                <span className="block text-[9px] text-text-muted">ahmad.rizky / staff123</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+

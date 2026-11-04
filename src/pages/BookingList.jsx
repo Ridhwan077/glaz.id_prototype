@@ -1,0 +1,583 @@
+import { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  CalendarCheck,
+  Plus,
+  Search,
+  Filter,
+  Calendar,
+  Clock,
+  Car,
+  User,
+  Users2,
+  DollarSign,
+  AlertCircle,
+  MoreVertical,
+  Edit2,
+  Trash2,
+  CheckCircle,
+  RefreshCw,
+  FileText,
+  MapPin,
+} from 'lucide-react';
+import { bookingAPI, staffAPI } from '../services/api';
+import LicensePlate from '../components/ui/LicensePlate';
+import StatusBadge from '../components/ui/StatusBadge';
+import Modal from '../components/ui/Modal';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
+import Button from '../components/ui/Button';
+import { useToast } from '../components/ui/Toast';
+
+export default function BookingList() {
+  const [bookings, setBookings] = useState([]);
+  const [staffList, setStaffList] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  // Filters
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [dateFilter, setDateFilter] = useState('');
+  const [staffFilter, setStaffFilter] = useState('');
+
+  // Modals
+  const [selectedBooking, setSelectedBooking] = useState(null);
+  const [detailModalOpen, setDetailModalOpen] = useState(false);
+  const [rescheduleModalOpen, setRescheduleModalOpen] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
+
+  // Reschedule Form
+  const [rescheduleForm, setRescheduleForm] = useState({
+    newDate: '',
+    newStartTime: '09:00',
+    reason: '',
+  });
+
+  const { showToast } = useToast();
+  const navigate = useNavigate();
+
+  const fetchBookings = async () => {
+    setLoading(true);
+    try {
+      const params = {};
+      if (search) params.search = search;
+      if (statusFilter !== 'ALL') params.status = statusFilter;
+      if (dateFilter) params.date = dateFilter;
+      if (staffFilter) params.staffId = staffFilter;
+
+      const res = await bookingAPI.getAll(params);
+      setBookings(res.data || []);
+    } catch (err) {
+      showToast('Gagal memuat daftar booking', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    staffAPI.getAll().then((res) => setStaffList(res.data || [])).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchBookings();
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search, statusFilter, dateFilter, staffFilter]);
+
+  const handleStatusChange = async (id, newStatus) => {
+    try {
+      await bookingAPI.updateStatus(id, newStatus);
+      showToast(
+        newStatus === 'DONE'
+          ? 'Status berhasil diubah ke SELESAI. Transaksi Cash In otomatis tercatat!'
+          : `Status booking berhasil diperbarui ke ${newStatus}`,
+        'success'
+      );
+      fetchBookings();
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Gagal mengubah status', 'error');
+    }
+  };
+
+  const handleOpenReschedule = (b) => {
+    setSelectedBooking(b);
+    setRescheduleForm({
+      newDate: b.bookingDate,
+      newStartTime: b.startTime ? b.startTime.substring(0, 5) : '09:00',
+      reason: '',
+    });
+    setRescheduleModalOpen(true);
+  };
+
+  const handleRescheduleSubmit = async (e) => {
+    e.preventDefault();
+    if (!selectedBooking) return;
+
+    setActionLoading(true);
+    try {
+      await bookingAPI.reschedule(selectedBooking.id, {
+        newDate: rescheduleForm.newDate,
+        newStartTime: rescheduleForm.newStartTime.length === 5 ? rescheduleForm.newStartTime + ':00' : rescheduleForm.newStartTime,
+        reason: rescheduleForm.reason,
+      });
+      showToast('Jadwal booking berhasil diubah (Rescheduled)', 'success');
+      setRescheduleModalOpen(false);
+      fetchBookings();
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Gagal mengatur ulang jadwal', 'error');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleDeleteBooking = async () => {
+    if (!selectedBooking) return;
+    setActionLoading(true);
+    try {
+      await bookingAPI.delete(selectedBooking.id);
+      showToast('Booking berhasil dihapus', 'success');
+      setDeleteModalOpen(false);
+      fetchBookings();
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Gagal menghapus booking', 'error');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const formatRupiah = (val) => {
+    if (!val) return 'Rp 0';
+    return 'Rp ' + Number(val).toLocaleString('id-ID');
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-heading font-bold text-text-primary">
+            Manajemen Booking Pelanggan
+          </h1>
+          <p className="text-xs text-text-muted mt-0.5">
+            Kelola penjadwalan pengerjaan, alokasi teknisi, dan status pengerjaan studio
+          </p>
+        </div>
+
+        <Link
+          to="/booking/new"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-secondary hover:bg-secondary-dark text-neutral font-label font-bold text-xs transition-colors shadow-sm self-start sm:self-auto cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Booking Baru</span>
+        </Link>
+      </div>
+
+      {/* Filters & Search Toolbar */}
+      <div className="p-4 rounded-xl bg-card-bg border border-border/80 space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* Search */}
+          <div className="relative">
+            <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari pelanggan, plat, mobil..."
+              className="w-full pl-9 pr-3 py-2 rounded-lg bg-input-bg border border-input-border text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary"
+            />
+          </div>
+
+          {/* Status Filter */}
+          <div>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-xs text-text-primary focus:outline-none focus:border-primary"
+            >
+              <option value="ALL">Semua Status Pengerjaan</option>
+              <option value="PENDING">Menunggu (Pending)</option>
+              <option value="SCHEDULED">Terjadwal (Scheduled)</option>
+              <option value="IN_PROGRESS">Sedang Dikerjakan (In Progress)</option>
+              <option value="DONE">Selesai (Done)</option>
+              <option value="CANCELLED">Dibatalkan (Cancelled)</option>
+            </select>
+          </div>
+
+          {/* Date Filter */}
+          <div className="relative">
+            <input
+              type="date"
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-xs text-text-primary focus:outline-none focus:border-primary"
+            />
+          </div>
+
+          {/* Staff Filter */}
+          <div>
+            <select
+              value={staffFilter}
+              onChange={(e) => setStaffFilter(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-xs text-text-primary focus:outline-none focus:border-primary"
+            >
+              <option value="">Semua Staf / Teknisi</option>
+              {staffList.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.fullName} ({s.position})
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {(search || statusFilter !== 'ALL' || dateFilter || staffFilter) && (
+          <div className="flex items-center justify-between pt-2 border-t border-border/50 text-[11px] text-text-muted">
+            <span>Ditemukan {bookings.length} booking sesuai filter</span>
+            <button
+              onClick={() => {
+                setSearch('');
+                setStatusFilter('ALL');
+                setDateFilter('');
+                setStaffFilter('');
+              }}
+              className="text-emerald-400 hover:underline"
+            >
+              Reset Semua Filter
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Bookings Table */}
+      <div className="rounded-xl bg-card-bg-alt/70 border border-border/80 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-border/60 text-[11px] font-label font-semibold uppercase tracking-wider text-text-muted bg-card-bg/40">
+                <th className="py-3 px-4">ID & Tanggal</th>
+                <th className="py-3 px-4">Pelanggan</th>
+                <th className="py-3 px-4">Kendaraan</th>
+                <th className="py-3 px-4">Layanan & Garansi</th>
+                <th className="py-3 px-4">Staf Teknisi</th>
+                <th className="py-3 px-4">Harga Final</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/50">
+              {bookings.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-12 text-center text-text-muted">
+                    Tidak ada data booking yang sesuai dengan kriteria.
+                  </td>
+                </tr>
+              ) : (
+                bookings.map((b, index) => {
+                  const hasStaff = b.assignedStaff && b.assignedStaff.length > 0;
+                  const timeStart = b.startTime ? b.startTime.substring(0, 5) : '09:00';
+
+                  return (
+                    <tr key={b.id} className="hover:bg-card-bg/60 transition-colors">
+                      {/* ID & Tanggal */}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <div className="font-mono text-text-primary font-bold">
+                          #{b.id}
+                        </div>
+                        <div className="text-[11px] text-text-secondary mt-0.5">
+                          {b.bookingDate} • {timeStart}
+                        </div>
+                      </td>
+
+                      {/* Pelanggan */}
+                      <td className="py-3.5 px-4">
+                        <div className="font-heading font-medium text-text-primary">
+                          {b.customerName}
+                        </div>
+                        <div className="text-[11px] text-text-muted mt-0.5">
+                          {b.customerPhone}
+                        </div>
+                      </td>
+
+                      {/* Kendaraan */}
+                      <td className="py-3.5 px-4">
+                        <div className="font-heading font-medium text-text-primary">
+                          {b.vehicleBrand} {b.vehicleModel}
+                        </div>
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <LicensePlate plateNumber={b.vehiclePlateNumber} />
+                          <span className="px-1.5 py-0.2 rounded text-[10px] bg-card-bg border border-border text-emerald-400 font-bold">
+                            {b.vehicleSize}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Layanan */}
+                      <td className="py-3.5 px-4 max-w-xs">
+                        <div className="font-heading font-medium text-text-primary leading-snug">
+                          {b.packageName}
+                        </div>
+                        <div className="text-[10px] text-text-muted mt-0.5">
+                          {b.location === 'HOME_SERVICE' ? '🏡 Home Service' : '🏢 Workshop'}
+                          {b.warrantyDuration && ` • Garansi ${b.warrantyDuration}`}
+                        </div>
+                      </td>
+
+                      {/* Staf */}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        {hasStaff ? (
+                          <div className="text-text-secondary font-medium text-[11px]">
+                            {b.assignedStaff.map((s) => s.fullName).join(', ')}
+                          </div>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-label font-medium bg-[#3A2A1A] text-[#E5A84B] border border-[#5A3F20]">
+                            Belum Ada Staf
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Harga Final */}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <div className="font-mono font-bold text-text-primary">
+                          {formatRupiah(b.finalPrice)}
+                        </div>
+                        {b.isCustomPrice && (
+                          <span className="text-[10px] text-warning block">
+                            Custom Price
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Status Dropdown */}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <StatusBadge status={b.status} />
+                          <select
+                            value={b.status}
+                            onChange={(e) => handleStatusChange(b.id, e.target.value)}
+                            className="bg-card-bg border border-border rounded px-1.5 py-0.5 text-[10px] text-text-muted hover:text-text-primary focus:outline-none"
+                            title="Ubah Status"
+                          >
+                            <option value="PENDING">PENDING</option>
+                            <option value="SCHEDULED">SCHEDULED</option>
+                            <option value="IN_PROGRESS">IN_PROGRESS</option>
+                            <option value="DONE">DONE</option>
+                            <option value="CANCELLED">CANCELLED</option>
+                          </select>
+                        </div>
+                      </td>
+
+                      {/* Actions */}
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => {
+                              setSelectedBooking(b);
+                              setDetailModalOpen(true);
+                            }}
+                            className="p-1.5 rounded bg-card-bg border border-border hover:border-border-light text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+                            title="Detail Lengkap"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            onClick={() => handleOpenReschedule(b)}
+                            className="p-1.5 rounded bg-card-bg border border-border hover:border-warning/50 text-warning hover:bg-warning/10 transition-colors cursor-pointer"
+                            title="Atur Ulang Jadwal (Reschedule)"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            onClick={() => {
+                              setSelectedBooking(b);
+                              setDeleteModalOpen(true);
+                            }}
+                            className="p-1.5 rounded bg-card-bg border border-border hover:border-danger/50 text-danger hover:bg-danger/10 transition-colors cursor-pointer"
+                            title="Hapus Booking"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* DETAIL MODAL */}
+      {selectedBooking && (
+        <Modal
+          isOpen={detailModalOpen}
+          onClose={() => setDetailModalOpen(false)}
+          title={`Detail Booking #${selectedBooking.id}`}
+          subtitle={`${selectedBooking.customerName} • ${selectedBooking.vehicleBrand} ${selectedBooking.vehicleModel}`}
+          maxWidth="max-w-lg"
+        >
+          <div className="space-y-4 text-xs">
+            <div className="flex justify-between items-center p-3 rounded-lg bg-card-bg-alt border border-border">
+              <span className="text-text-muted">Status Pengerjaan</span>
+              <StatusBadge status={selectedBooking.status} size="md" />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="p-3 rounded-lg bg-card-bg-alt border border-border">
+                <span className="text-text-muted block text-[10px]">Jadwal Layanan</span>
+                <span className="font-heading font-semibold text-text-primary text-sm mt-0.5 block">
+                  {selectedBooking.bookingDate}
+                </span>
+                <span className="text-text-secondary">Pukul {selectedBooking.startTime} WIB</span>
+              </div>
+              <div className="p-3 rounded-lg bg-card-bg-alt border border-border">
+                <span className="text-text-muted block text-[10px]">Lokasi</span>
+                <span className="font-heading font-semibold text-text-primary text-sm mt-0.5 block">
+                  {selectedBooking.location === 'WORKSHOP' ? 'Studio Workshop' : 'Home Service'}
+                </span>
+                <span className="text-text-secondary truncate block">
+                  {selectedBooking.homeServiceAddress || 'Studio Utama'}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-lg bg-card-bg-alt border border-border space-y-2">
+              <span className="text-text-muted block text-[10px]">Paket & Produk</span>
+              <div className="font-heading font-bold text-text-primary text-sm">
+                {selectedBooking.packageName} ({selectedBooking.categoryName})
+              </div>
+              {selectedBooking.productName && (
+                <div className="text-emerald-400">Produk: {selectedBooking.productName}</div>
+              )}
+              {selectedBooking.warrantyDuration && (
+                <div className="text-text-muted">
+                  Garansi: {selectedBooking.warrantyDuration} ({selectedBooking.warrantyDescription})
+                </div>
+              )}
+            </div>
+
+            <div className="p-3 rounded-lg bg-card-bg-alt border border-border space-y-1">
+              <div className="flex justify-between">
+                <span className="text-text-muted">Harga Standar Matrix:</span>
+                <span className="font-mono text-text-secondary">
+                  {formatRupiah(selectedBooking.standardPrice)}
+                </span>
+              </div>
+              {selectedBooking.isCustomPrice && (
+                <div className="flex justify-between text-warning">
+                  <span>Custom Price ({selectedBooking.customPriceReason || 'Override'}):</span>
+                  <span className="font-mono">{formatRupiah(selectedBooking.customPrice)}</span>
+                </div>
+              )}
+              <div className="flex justify-between pt-2 border-t border-border font-bold text-sm text-text-primary">
+                <span>Harga Final:</span>
+                <span className="font-mono text-emerald-400">
+                  {formatRupiah(selectedBooking.finalPrice)}
+                </span>
+              </div>
+            </div>
+
+            {selectedBooking.notes && (
+              <div className="p-3 rounded-lg bg-[#241F16] border border-[#523A1E] text-text-secondary">
+                <span className="text-warning font-semibold block text-[11px] mb-1">
+                  Catatan Booking:
+                </span>
+                {selectedBooking.notes}
+              </div>
+            )}
+
+            <div className="flex justify-end pt-3 border-t border-border">
+              <Button variant="outline" size="sm" onClick={() => setDetailModalOpen(false)}>
+                Tutup
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* RESCHEDULE MODAL */}
+      {selectedBooking && (
+        <Modal
+          isOpen={rescheduleModalOpen}
+          onClose={() => setRescheduleModalOpen(false)}
+          title={`Atur Ulang Jadwal (Reschedule) #${selectedBooking.id}`}
+          subtitle={`Unit: ${selectedBooking.vehicleBrand} ${selectedBooking.vehicleModel} (${selectedBooking.customerName})`}
+          maxWidth="max-w-md"
+        >
+          <form onSubmit={handleRescheduleSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-label font-medium text-text-secondary mb-1">
+                Tanggal Baru *
+              </label>
+              <input
+                type="date"
+                required
+                value={rescheduleForm.newDate}
+                onChange={(e) => setRescheduleForm({ ...rescheduleForm, newDate: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-label font-medium text-text-secondary mb-1">
+                Jam Mulai Baru *
+              </label>
+              <input
+                type="time"
+                required
+                value={rescheduleForm.newStartTime}
+                onChange={(e) =>
+                  setRescheduleForm({ ...rescheduleForm, newStartTime: e.target.value })
+                }
+                className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary font-mono focus:outline-none focus:border-primary"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-label font-medium text-text-secondary mb-1">
+                Alasan Perubahan Jadwal
+              </label>
+              <textarea
+                rows={2}
+                value={rescheduleForm.reason}
+                onChange={(e) => setRescheduleForm({ ...rescheduleForm, reason: e.target.value })}
+                placeholder="Contoh: Pelanggan mendadak keluar kota / konfirmasi via WA"
+                className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-border">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setRescheduleModalOpen(false)}
+                disabled={actionLoading}
+              >
+                Batal
+              </Button>
+              <Button variant="primary" size="sm" type="submit" loading={actionLoading}>
+                Simpan Perubahan Jadwal
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* DELETE CONFIRM DIALOG */}
+      <ConfirmDialog
+        isOpen={deleteModalOpen}
+        onClose={() => setDeleteModalOpen(false)}
+        onConfirm={handleDeleteBooking}
+        title="Hapus Data Booking"
+        message={`Apakah Anda yakin ingin menghapus Booking #${selectedBooking?.id} (${selectedBooking?.customerName})? Tindakan ini tidak dapat dibatalkan.`}
+        confirmText="Hapus Booking"
+        variant="danger"
+        loading={actionLoading}
+      />
+    </div>
+  );
+}
+
