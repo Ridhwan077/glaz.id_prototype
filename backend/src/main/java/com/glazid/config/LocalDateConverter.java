@@ -6,7 +6,8 @@ import jakarta.persistence.Converter;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 
-@Converter(autoApply = true)
+// Disabled autoApply for MySQL native DATE mapping
+@Converter(autoApply = false)
 public class LocalDateConverter implements AttributeConverter<LocalDate, String> {
 
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ISO_LOCAL_DATE;
