@@ -8,7 +8,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
-@Converter(autoApply = true)
+// Disabled autoApply for MySQL native DATETIME mapping
+@Converter(autoApply = false)
 public class LocalDateTimeConverter implements AttributeConverter<LocalDateTime, String> {
 
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
