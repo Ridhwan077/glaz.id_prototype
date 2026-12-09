@@ -1,0 +1,35 @@
+{
+  "versi_model": "level-dasar-8mgg-v1",
+  "sumber_parameter": "simulasi_proxy_cincinnati",
+  "base_minggu": 8,
+  "horizon_minggu": 4,
+  "level_rentang": 0.8,
+  "pembulatan_rp": 100000,
+  "efek_libur_per_minggu_pct": [
+    -4.0,
+    -3.3
+  ],
+  "tabel_skala": {
+    "order_per_minggu": [
+      369.55,
+      92.47,
+      37.05,
+      18.5,
+      8.11
+    ],
+    "q_bawah": [
+      -0.158,
+      -0.2133,
+      -0.2944,
+      -0.3939,
+      -0.6012
+    ],
+    "q_atas": [
+      0.1586,
+      0.2032,
+      0.2714,
+      0.356,
+      0.5224
+    ]
+  }
+}

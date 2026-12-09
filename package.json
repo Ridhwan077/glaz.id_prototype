@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "_comment": "node -e \"const { spawn } = require('child_process'); const opts = { stdio: 'inherit', shell: true }; const fe = spawn('npm', ['run', 'dev'], opts); const be = spawn('npm', ['run', 'backend'], opts); process.on('SIGINT', () => { fe.kill(); be.kill(); process.exit(); });\"",
     "dev": "vite",
     "backend": "cd backend && .\\mvnw.cmd spring-boot:run",
     "build": "vite build",

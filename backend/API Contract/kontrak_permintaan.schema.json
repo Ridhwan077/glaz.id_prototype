@@ -1,0 +1,115 @@
+{
+  "$defs": {
+    "HariLibur": {
+      "properties": {
+        "tanggal": {
+          "format": "date",
+          "title": "Tanggal",
+          "type": "string"
+        },
+        "nama": {
+          "title": "Nama",
+          "type": "string"
+        },
+        "jenis": {
+          "default": "nasional",
+          "enum": [
+            "nasional",
+            "cuti_bersama",
+            "lebaran"
+          ],
+          "title": "Jenis",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tanggal",
+        "nama"
+      ],
+      "title": "HariLibur",
+      "type": "object"
+    },
+    "MingguRiwayat": {
+      "properties": {
+        "week_start": {
+          "format": "date",
+          "title": "Week Start",
+          "type": "string"
+        },
+        "weekly_rev_idr": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Weekly Rev Idr"
+        },
+        "weekly_orders": {
+          "minimum": 0,
+          "title": "Weekly Orders",
+          "type": "integer"
+        },
+        "pm_share": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pm Share"
+        }
+      },
+      "required": [
+        "week_start",
+        "weekly_orders"
+      ],
+      "title": "MingguRiwayat",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "riwayat": {
+      "items": {
+        "$ref": "#/$defs/MingguRiwayat"
+      },
+      "title": "Riwayat",
+      "type": "array"
+    },
+    "hari_libur": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/HariLibur"
+      },
+      "title": "Hari Libur",
+      "type": "array"
+    },
+    "tanggal_acuan": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Tanggal Acuan"
+    }
+  },
+  "required": [
+    "riwayat"
+  ],
+  "title": "PermintaanPrakiraan",
+  "type": "object"
+}
