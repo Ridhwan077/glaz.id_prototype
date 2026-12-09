@@ -1,0 +1,34 @@
+{
+  "RIWAYAT_PENDEK": {
+    "tingkat": "blokir",
+    "pesan": "Riwayat transaksi belum cukup (minimal 8 minggu tutup buku)."
+  },
+  "HARGA_KOSONG": {
+    "tingkat": "blokir",
+    "pesan": "Ada minggu yang bertransaksi tetapi harga akhirnya belum tercatat, sehingga total pendapatannya tidak dapat dipercaya."
+  },
+  "TIDAK_ADA_TRANSAKSI": {
+    "tingkat": "blokir",
+    "pesan": "Tidak ada pendapatan tercatat pada 8 minggu terakhir."
+  },
+  "MINGGU_SEPI": {
+    "tingkat": "peringatan",
+    "pesan": "Ada minggu tanpa transaksi pada 8 minggu terakhir (mungkin libur panjang atau data belum lengkap); angka dasar bisa terlalu rendah."
+  },
+  "DATA_TERLAMBAT": {
+    "tingkat": "peringatan",
+    "pesan": "Data terakhir sudah lama, sehingga sebagian periode prakiraan mungkin sudah terlewat."
+  },
+  "LEBARAN_DI_HORIZON": {
+    "tingkat": "peringatan",
+    "pesan": "Periode ini memuat Lebaran. Libur panjang berbeda dari libur satu hari dan tidak ditangani model, jadi prakiraan kurang dapat diandalkan."
+  },
+  "SKALA_DI_LUAR_KALIBRASI": {
+    "tingkat": "peringatan",
+    "pesan": "Volume transaksi rata-rata berada di luar rentang yang dikalibrasi; rentang prakiraan kemungkinan terlalu sempit."
+  },
+  "PARAMETER_DARI_SIMULASI": {
+    "tingkat": "info",
+    "pesan": "Lebar rentang dihitung dari simulasi data proxy, belum dari riwayat GLAZ.ID sendiri."
+  }
+}
