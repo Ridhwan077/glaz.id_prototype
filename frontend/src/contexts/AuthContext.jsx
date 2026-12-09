@@ -3,6 +3,12 @@ import { authAPI } from '../services/api';
 
 const AuthContext = createContext(null);
 
+function normalizeUser(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw.user && typeof raw.user === 'object' ? raw.user : raw;
+  return candidate.username || candidate.role ? candidate : null;
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -13,10 +19,13 @@ export function AuthProvider({ children }) {
     
     if (token && savedUser) {
       try {
-        setUser(JSON.parse(savedUser));
-        // Verify token is still valid
+        const parsed = normalizeUser(JSON.parse(savedUser));
+        if (parsed) {
+          setUser(parsed);
+        }
+        // Verify token is still valid and sync latest flat UserResponse
         const response = await authAPI.me();
-        const freshUser = response.data;
+        const freshUser = normalizeUser(response.data);
         setUser(freshUser);
         localStorage.setItem('glazid_user', JSON.stringify(freshUser));
       } catch {
@@ -34,7 +43,8 @@ export function AuthProvider({ children }) {
 
   const login = async (username, password) => {
     const response = await authAPI.login(username, password);
-    const { token, ...userData } = response.data;
+    const { token, user: nestedUser, ...rest } = response.data || {};
+    const userData = normalizeUser(nestedUser || rest);
     localStorage.setItem('glazid_token', token);
     localStorage.setItem('glazid_user', JSON.stringify(userData));
     setUser(userData);
@@ -47,8 +57,9 @@ export function AuthProvider({ children }) {
     setUser(null);
   };
 
-  const isOwner = user?.role === 'OWNER';
-  const isStaff = user?.role === 'STAFF';
+  const normalizedRole = String(user?.role || '').toUpperCase();
+  const isOwner = normalizedRole === 'OWNER';
+  const isStaff = normalizedRole === 'STAFF';
 
   return (
     <AuthContext.Provider value={{ user, loading, login, logout, isOwner, isStaff }}>
