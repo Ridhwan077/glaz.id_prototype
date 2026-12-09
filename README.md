@@ -99,13 +99,19 @@ glaz.id_prototype/
 │   └── src/main/resources/
 │       ├── db/migration/   # Flyway SQL Migrations (V1, V2)
 │       └── application.properties
-├── src/                    # React 19 Frontend (Vite)
-│   ├── assets/             # Gambar & ikon
-│   ├── components/         # Reusable UI & Layout Components
-│   ├── contexts/           # AuthContext & State Management
-│   ├── pages/              # Halaman Aplikasi (Dashboard, Booking, Finance, dll)
-│   └── services/           # Axios HTTP Client & API Endpoints
-└── index.html              # HTML Shell & Google Web Fonts (Space Grotesk & Hanken Grotesk)
+└── frontend/               # React 19 Frontend (Vite)
+    ├── public/             # Static assets & icons
+    ├── src/                # React Source Code
+    │   ├── assets/         # Gambar & ikon
+    │   ├── components/     # Reusable UI & Layout Components
+    │   ├── contexts/       # AuthContext & State Management
+    │   ├── pages/          # Halaman Aplikasi (Dashboard, Booking, Finance, dll)
+    │   └── services/       # Axios HTTP Client & API Endpoints
+    ├── index.html          # HTML Shell & Google Web Fonts (Space Grotesk & Hanken Grotesk)
+    ├── package.json        # Dependensi & Script Frontend
+    └── vite.config.js      # Konfigurasi Vite & Proxy API
+├── node_modules/           # Dependensi terpusat di root (npm workspaces)
+└── package.json            # Root scripts untuk menjalankan frontend & backend
 ```
 
 ### Rincian Stack Teknologi
@@ -139,29 +145,26 @@ git clone <repository-url>
 cd glaz.id_prototype
 ```
 
-### Langkah 2: Menjalankan Backend (Spring Boot)
-Masuk ke direktori backend dan jalankan Maven Wrapper:
+### Langkah 2: Instalasi Dependensi & Menjalankan Aplikasi
+Dari direktori root (`glaz.id_prototype`), instal dependensi (akan tersimpan di `node_modules/` root):
 ```bash
-# Windows
-cd backend
-.\mvnw.cmd spring-boot:run
-
-# Linux / macOS
-cd backend
-./mvnw spring-boot:run
-```
-> **Catatan**: Backend akan berjalan di `http://localhost:8080`. Pada startup pertama, database SQLite (`glazid.db`) akan dibuat secara otomatis beserta skema migrasi Flyway dan data seed realistis.
-
-### Langkah 3: Menjalankan Frontend (React + Vite)
-Buka terminal baru di direktori utama proyek (`glaz.id_prototype`):
-```bash
-# Instal dependensi JavaScript
 npm install
+```
 
-# Jalankan server pengembangan Vite
+#### Cara A: Menjalankan Frontend & Backend Sekaligus (Direkomendasikan)
+```bash
 npm run dev
 ```
-Aplikasi web dapat diakses di browser pada: **`http://localhost:5173`**
+
+#### Cara B: Menjalankan Secara Terpisah
+```bash
+# Menjalankan Backend saja (Spring Boot di port 8080)
+npm run backend
+
+# Menjalankan Frontend saja (Vite di port 5173)
+npm run frontend
+```
+> **Catatan**: Backend akan berjalan di `http://localhost:8080` dan aplikasi web frontend dapat diakses di browser pada **`http://localhost:5173`**.
 
 ---
 
