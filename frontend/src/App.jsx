@@ -5,6 +5,8 @@ import AppLayout from './components/layout/AppLayout';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import StaffDashboard from './pages/StaffDashboard';
+import StaffTasks from './pages/StaffTasks';
+import StaffSchedule from './pages/StaffSchedule';
 import BookingList from './pages/BookingList';
 import BookingForm from './pages/BookingForm';
 import CalendarView from './pages/CalendarView';
@@ -15,8 +17,8 @@ import FinancePage from './pages/FinancePage';
 import SettingsPage from './pages/SettingsPage';
 import { Loader2 } from 'lucide-react';
 
-function ProtectedRoute({ children, ownerOnly = false }) {
-  const { user, loading, isOwner } = useAuth();
+function ProtectedRoute({ children, ownerOnly = false, staffOnly = false }) {
+  const { user, loading, isOwner, isStaff } = useAuth();
 
   if (loading) {
     return (
@@ -34,12 +36,18 @@ function ProtectedRoute({ children, ownerOnly = false }) {
     return <Navigate to="/" replace />;
   }
 
+  if (staffOnly && !isStaff) {
+    return <Navigate to="/" replace />;
+  }
+
   return children;
 }
 
 function RoleBasedDashboard() {
-  const { isStaff } = useAuth();
-  return isStaff ? <StaffDashboard /> : <Dashboard />;
+  const { isOwner, isStaff } = useAuth();
+  if (isStaff) return <StaffDashboard />;
+  if (isOwner) return <Dashboard />;
+  return <Navigate to="/login" replace />;
 }
 
 export default function App() {
@@ -61,12 +69,74 @@ export default function App() {
               }
             >
               <Route index element={<RoleBasedDashboard />} />
-              <Route path="booking" element={<BookingList />} />
-              <Route path="booking/new" element={<BookingForm />} />
-              <Route path="booking/:id" element={<BookingList />} />
-              <Route path="calendar" element={<CalendarView />} />
-              <Route path="customers" element={<CustomersVehicles />} />
-              <Route path="services" element={<ServicesPricing />} />
+
+              {/* Staff-only Routes */}
+              <Route
+                path="my-tasks"
+                element={
+                  <ProtectedRoute staffOnly>
+                    <StaffTasks />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="my-schedule"
+                element={
+                  <ProtectedRoute staffOnly>
+                    <StaffSchedule />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Owner-only Routes */}
+              <Route
+                path="booking"
+                element={
+                  <ProtectedRoute ownerOnly>
+                    <BookingList />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="booking/new"
+                element={
+                  <ProtectedRoute ownerOnly>
+                    <BookingForm />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="booking/:id"
+                element={
+                  <ProtectedRoute ownerOnly>
+                    <BookingList />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="calendar"
+                element={
+                  <ProtectedRoute ownerOnly>
+                    <CalendarView />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="customers"
+                element={
+                  <ProtectedRoute ownerOnly>
+                    <CustomersVehicles />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="services"
+                element={
+                  <ProtectedRoute ownerOnly>
+                    <ServicesPricing />
+                  </ProtectedRoute>
+                }
+              />
               <Route
                 path="staff"
                 element={
@@ -83,6 +153,8 @@ export default function App() {
                   </ProtectedRoute>
                 }
               />
+
+              {/* Shared Route (internally role-filtered) */}
               <Route path="settings" element={<SettingsPage />} />
             </Route>
 

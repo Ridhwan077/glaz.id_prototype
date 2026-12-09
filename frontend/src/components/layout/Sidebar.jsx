@@ -24,20 +24,23 @@ export default function Sidebar() {
     navigate('/login');
   };
 
-  const navItems = [
-    { label: 'Dashboard', path: '/', icon: LayoutDashboard, exact: true },
-    { label: 'Booking', path: '/booking', icon: CalendarCheck },
-    { label: 'Kalender', path: '/calendar', icon: Calendar },
-    { label: 'Pelanggan & Kendaraan', path: '/customers', icon: Car },
-    { label: 'Layanan & Harga', path: '/services', icon: Tag },
-    ...(isOwner
-      ? [
-          { label: 'Staf', path: '/staff', icon: Users2 },
-          { label: 'Keuangan', path: '/finance', icon: Wallet },
-        ]
-      : []),
-    { label: 'Pengaturan', path: '/settings', icon: Settings },
-  ];
+  const navItems = isOwner
+    ? [
+        { label: 'Dashboard', path: '/', icon: LayoutDashboard, exact: true },
+        { label: 'Booking', path: '/booking', icon: CalendarCheck },
+        { label: 'Kalender', path: '/calendar', icon: Calendar },
+        { label: 'Pelanggan & Kendaraan', path: '/customers', icon: Car },
+        { label: 'Layanan & Harga', path: '/services', icon: Tag },
+        { label: 'Staf', path: '/staff', icon: Users2 },
+        { label: 'Keuangan', path: '/finance', icon: Wallet },
+        { label: 'Pengaturan', path: '/settings', icon: Settings },
+      ]
+    : [
+        { label: 'Dashboard & Absensi', path: '/', icon: LayoutDashboard, exact: true },
+        { label: 'Tugas Saya', path: '/my-tasks', icon: CalendarCheck },
+        { label: 'Jadwal Saya', path: '/my-schedule', icon: Calendar },
+        { label: 'Profil & Panduan', path: '/settings', icon: Settings },
+      ];
 
   return (
     <aside className="w-64 bg-sidebar-bg border-r border-border flex flex-col h-screen sticky top-0 flex-shrink-0 select-none">
@@ -88,14 +91,14 @@ export default function Sidebar() {
                     .map((n) => n[0])
                     .slice(0, 2)
                     .join('')
-                : 'AA'}
+                : 'GL'}
             </div>
             <div className="min-w-0">
               <p className="text-xs font-label font-semibold text-text-primary truncate">
-                {user?.fullName || 'Mas Arap / Andre'}
+                {user?.fullName || user?.username || 'Pengguna'}
               </p>
               <p className="text-[10px] text-text-muted truncate">
-                {user?.role === 'OWNER' ? 'Owner Studio' : 'Staff Studio'}
+                {isOwner ? 'Owner Studio' : 'Staff Studio'}
               </p>
             </div>
           </div>

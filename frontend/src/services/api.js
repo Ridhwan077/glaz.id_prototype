@@ -78,6 +78,7 @@ export const bookingAPI = {
   create: (data) => api.post('/bookings', data),
   update: (id, data) => api.put(`/bookings/${id}`, data),
   updateStatus: (id, status) => api.patch(`/bookings/${id}/status`, { status }),
+  reschedule: (id, data) => api.post(`/bookings/${id}/reschedule`, data),
   delete: (id) => api.delete(`/bookings/${id}`),
   getByDate: (date) => api.get('/bookings', { params: { date } }),
   getCalendar: (params) => api.get('/bookings/calendar', { params }),
