@@ -1,0 +1,38 @@
+{
+  "status": "ditolak",
+  "horizon": {
+    "awal": "2026-12-07",
+    "akhir": "2027-01-03"
+  },
+  "level_dasar_rp": null,
+  "perkiraan_tengah_rp": null,
+  "rentang": null,
+  "tingkat_keyakinan": null,
+  "catatan_libur": {
+    "minggu_libur_di_horizon": 0,
+    "hari_libur": [],
+    "efek_perkiraan_total_pct": null,
+    "dipakai_mengubah_angka": false
+  },
+  "kualitas_data": {
+    "minggu_riwayat": 12,
+    "minggu_dipakai": 8,
+    "minggu_harga_kosong": 1,
+    "minggu_sepi": 0,
+    "order_per_minggu_rata2": 8.0,
+    "lolos_penjaga": false
+  },
+  "peringatan": [
+    {
+      "kode": "HARGA_KOSONG",
+      "tingkat": "blokir",
+      "pesan": "Ada minggu yang bertransaksi tetapi harga akhirnya belum tercatat, sehingga total pendapatannya tidak dapat dipercaya."
+    }
+  ],
+  "metadata": {
+    "versi_kontrak": "3.0-draft",
+    "versi_model": "level-dasar-8mgg-v1",
+    "sumber_parameter": "simulasi_proxy_cincinnati",
+    "tanggal_hitung": "2026-12-07"
+  }
+}

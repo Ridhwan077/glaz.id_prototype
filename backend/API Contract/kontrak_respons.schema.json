@@ -1,0 +1,323 @@
+{
+  "$defs": {
+    "CatatanLibur": {
+      "properties": {
+        "minggu_libur_di_horizon": {
+          "title": "Minggu Libur Di Horizon",
+          "type": "integer"
+        },
+        "hari_libur": {
+          "items": {
+            "$ref": "#/$defs/HariLibur"
+          },
+          "title": "Hari Libur",
+          "type": "array"
+        },
+        "efek_perkiraan_total_pct": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Efek Perkiraan Total Pct"
+        },
+        "dipakai_mengubah_angka": {
+          "default": false,
+          "title": "Dipakai Mengubah Angka",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "minggu_libur_di_horizon",
+        "hari_libur"
+      ],
+      "title": "CatatanLibur",
+      "type": "object"
+    },
+    "HariLibur": {
+      "properties": {
+        "tanggal": {
+          "format": "date",
+          "title": "Tanggal",
+          "type": "string"
+        },
+        "nama": {
+          "title": "Nama",
+          "type": "string"
+        },
+        "jenis": {
+          "default": "nasional",
+          "enum": [
+            "nasional",
+            "cuti_bersama",
+            "lebaran"
+          ],
+          "title": "Jenis",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tanggal",
+        "nama"
+      ],
+      "title": "HariLibur",
+      "type": "object"
+    },
+    "KodePeringatan": {
+      "enum": [
+        "RIWAYAT_PENDEK",
+        "HARGA_KOSONG",
+        "TIDAK_ADA_TRANSAKSI",
+        "MINGGU_SEPI",
+        "DATA_TERLAMBAT",
+        "LEBARAN_DI_HORIZON",
+        "SKALA_DI_LUAR_KALIBRASI",
+        "PARAMETER_DARI_SIMULASI"
+      ],
+      "title": "KodePeringatan",
+      "type": "string"
+    },
+    "KualitasData": {
+      "properties": {
+        "minggu_riwayat": {
+          "title": "Minggu Riwayat",
+          "type": "integer"
+        },
+        "minggu_dipakai": {
+          "title": "Minggu Dipakai",
+          "type": "integer"
+        },
+        "minggu_harga_kosong": {
+          "title": "Minggu Harga Kosong",
+          "type": "integer"
+        },
+        "minggu_sepi": {
+          "title": "Minggu Sepi",
+          "type": "integer"
+        },
+        "order_per_minggu_rata2": {
+          "title": "Order Per Minggu Rata2",
+          "type": "number"
+        },
+        "lolos_penjaga": {
+          "title": "Lolos Penjaga",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "minggu_riwayat",
+        "minggu_dipakai",
+        "minggu_harga_kosong",
+        "minggu_sepi",
+        "order_per_minggu_rata2",
+        "lolos_penjaga"
+      ],
+      "title": "KualitasData",
+      "type": "object"
+    },
+    "Metadata": {
+      "properties": {
+        "versi_kontrak": {
+          "default": "3.0-draft",
+          "title": "Versi Kontrak",
+          "type": "string"
+        },
+        "versi_model": {
+          "title": "Versi Model",
+          "type": "string"
+        },
+        "sumber_parameter": {
+          "title": "Sumber Parameter",
+          "type": "string"
+        },
+        "tanggal_hitung": {
+          "format": "date",
+          "title": "Tanggal Hitung",
+          "type": "string"
+        }
+      },
+      "required": [
+        "versi_model",
+        "sumber_parameter",
+        "tanggal_hitung"
+      ],
+      "title": "Metadata",
+      "type": "object"
+    },
+    "Peringatan": {
+      "properties": {
+        "kode": {
+          "$ref": "#/$defs/KodePeringatan"
+        },
+        "tingkat": {
+          "enum": [
+            "blokir",
+            "peringatan",
+            "info"
+          ],
+          "title": "Tingkat",
+          "type": "string"
+        },
+        "pesan": {
+          "title": "Pesan",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kode",
+        "tingkat",
+        "pesan"
+      ],
+      "title": "Peringatan",
+      "type": "object"
+    },
+    "Periode": {
+      "properties": {
+        "awal": {
+          "format": "date",
+          "title": "Awal",
+          "type": "string"
+        },
+        "akhir": {
+          "format": "date",
+          "title": "Akhir",
+          "type": "string"
+        }
+      },
+      "required": [
+        "awal",
+        "akhir"
+      ],
+      "title": "Periode",
+      "type": "object"
+    },
+    "Rentang": {
+      "properties": {
+        "tingkat": {
+          "title": "Tingkat",
+          "type": "number"
+        },
+        "bawah_rp": {
+          "title": "Bawah Rp",
+          "type": "integer"
+        },
+        "atas_rp": {
+          "title": "Atas Rp",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "tingkat",
+        "bawah_rp",
+        "atas_rp"
+      ],
+      "title": "Rentang",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "status": {
+      "enum": [
+        "ok",
+        "ditolak"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "horizon": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Periode"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "level_dasar_rp": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Level Dasar Rp"
+    },
+    "perkiraan_tengah_rp": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Perkiraan Tengah Rp"
+    },
+    "rentang": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Rentang"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "tingkat_keyakinan": {
+      "anyOf": [
+        {
+          "enum": [
+            "rendah",
+            "sedang",
+            "tinggi"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Tingkat Keyakinan"
+    },
+    "catatan_libur": {
+      "$ref": "#/$defs/CatatanLibur"
+    },
+    "kualitas_data": {
+      "$ref": "#/$defs/KualitasData"
+    },
+    "peringatan": {
+      "items": {
+        "$ref": "#/$defs/Peringatan"
+      },
+      "title": "Peringatan",
+      "type": "array"
+    },
+    "metadata": {
+      "$ref": "#/$defs/Metadata"
+    }
+  },
+  "required": [
+    "status",
+    "catatan_libur",
+    "kualitas_data",
+    "peringatan",
+    "metadata"
+  ],
+  "title": "HasilPrakiraan",
+  "type": "object"
+}
