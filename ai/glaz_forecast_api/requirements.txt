@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+pydantic>=2.12
+numpy>=2.3.4
+pytest
+httpx
