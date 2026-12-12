@@ -108,7 +108,7 @@ export default function Dashboard() {
   } = data || {};
 
   return (
-    <div className="space-y-7 animate-in fade-in duration-300">
+    <div className="space-y-7">
       {/* 1. TOP HEADER & QUICK ACTIONS */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -319,7 +319,7 @@ export default function Dashboard() {
                           {staffNames}
                         </span>
                       ) : (
-                        <span className="inline-block px-2.5 py-0.5 rounded text-[11px] font-label font-medium bg-[#3A2A1A] text-[#E5A84B] border border-[#5A3F20]">
+                        <span className="inline-block px-2.5 py-0.5 rounded text-[11px] font-label font-medium bg-notice-badge-bg text-notice-badge-text border border-notice-badge-border">
                           Belum Ada Staf
                         </span>
                       )}
@@ -403,11 +403,11 @@ export default function Dashboard() {
               {importantNotes.map((note, idx) => (
                 <div
                   key={idx}
-                  className="p-4 rounded-lg bg-[#1F1914] border border-[#523A1E] flex items-start gap-3"
+                  className="p-4 rounded-lg bg-notice-warning-bg border border-notice-warning-border flex items-start gap-3"
                 >
                   <CalendarIcon className="w-4 h-4 text-warning flex-shrink-0 mt-0.5" />
                   <div>
-                    <h4 className="text-xs font-heading font-semibold text-[#F7D8A5] leading-snug">
+                    <h4 className="text-xs font-heading font-semibold text-notice-warning-text leading-snug">
                       {note.title}
                     </h4>
                     <p className="text-[11px] text-text-secondary mt-1 leading-relaxed">

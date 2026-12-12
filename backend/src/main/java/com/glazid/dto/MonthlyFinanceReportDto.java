@@ -17,6 +17,7 @@ public class MonthlyFinanceReportDto {
     private int month;
     private Double totalIncome;
     private Double totalExpense;
+    private Double totalTechnicianPayout;
     private Double netCashFlow;
 
     // Breakdown by Service Category / Package
@@ -49,8 +50,11 @@ public class MonthlyFinanceReportDto {
         private String position;
         private int completedJobsCount;
         private Double totalJobRevenue;
-        private Double commissionRate; // default 5.0%
-        private Double commissionAmount; // 5% of totalJobRevenue
+        private Double totalBasePay;
+        private Double totalTravelAllowance;
+        private Double commissionRate;
+        private Double commissionAmount;
+        private Double totalPay;
     }
 
     @Data

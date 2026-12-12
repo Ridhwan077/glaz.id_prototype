@@ -74,8 +74,9 @@ public class StaffService {
                 .user(savedUser)
                 .phone(request.getPhone())
                 .address(request.getAddress())
+                .homeArea(request.getHomeArea())
                 .position(request.getPosition() != null ? request.getPosition() : "Detailer")
-                .commissionRate(request.getCommissionRate() != null ? request.getCommissionRate() : 5.0)
+                .commissionRate(request.getCommissionRate())
                 .isActive(request.getIsActive() != null ? request.getIsActive() : true)
                 .build();
 
@@ -104,12 +105,11 @@ public class StaffService {
 
         staff.setPhone(request.getPhone());
         staff.setAddress(request.getAddress());
+        staff.setHomeArea(request.getHomeArea());
         if (request.getPosition() != null) {
             staff.setPosition(request.getPosition());
         }
-        if (request.getCommissionRate() != null) {
-            staff.setCommissionRate(request.getCommissionRate());
-        }
+        staff.setCommissionRate(request.getCommissionRate());
 
         Staff updated = staffRepository.save(staff);
         return toDto(updated);
@@ -125,6 +125,7 @@ public class StaffService {
                 .fullName(s.getUser().getFullName())
                 .phone(s.getPhone())
                 .address(s.getAddress())
+                .homeArea(s.getHomeArea())
                 .position(s.getPosition())
                 .commissionRate(s.getCommissionRate())
                 .isActive(s.getIsActive())

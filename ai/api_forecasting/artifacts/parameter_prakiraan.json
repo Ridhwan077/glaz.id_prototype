@@ -1,0 +1,24 @@
+{
+  "model_name": "naive_rata2_4minggu",
+  "versi_kontrak": "bookings-1.0-draft",
+  "sumber_parameter": "proxy_cincinnati",
+  "min_riwayat_minggu": 8,
+  "level_rentang": 0.8,
+  "dispersi_a": 0.091,
+  "pembulatan_rp": 100000,
+  "ambang_keyakinan_setengah_lebar": [
+    0.35,
+    0.6
+  ],
+  "minimal_porsi_harga": 0.8,
+  "minimal_minggu_ada_pendapatan": 4,
+  "pembagi_hari": {
+    "Senin": 0.0941,
+    "Selasa": 0.1255,
+    "Rabu": 0.1339,
+    "Kamis": 0.1444,
+    "Jumat": 0.113,
+    "Sabtu": 0.2029,
+    "Minggu": 0.1862
+  }
+}

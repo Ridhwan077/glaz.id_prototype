@@ -155,7 +155,7 @@ export default function StaffDashboard() {
               {pendingTasksToday} belum selesai • {inProgressCount} sedang dikerjakan
             </span>
           </div>
-          <div className="p-3 rounded-xl bg-primary/20 text-emerald-400">
+          <div className="p-3 rounded-xl bg-emerald-500/12 text-emerald-400">
             <Wrench className="w-6 h-6" />
           </div>
         </div>

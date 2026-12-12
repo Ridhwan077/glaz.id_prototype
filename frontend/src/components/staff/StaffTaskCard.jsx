@@ -54,7 +54,7 @@ export default function StaffTaskCard({
             {task.vehicleBrand} {task.vehicleModel}
           </span>
           <LicensePlate plateNumber={task.vehiclePlateNumber} />
-          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-primary/20 text-emerald-400 border border-primary/40">
+          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/12 text-emerald-400 border border-emerald-500/30">
             Size {task.vehicleSize}
           </span>
           <StatusBadge status={task.status} />
@@ -122,7 +122,7 @@ export default function StaffTaskCard({
         </div>
 
         {cleanNotes && (
-          <div className="p-2.5 rounded bg-[#241F16] border border-[#523A1E] text-[11px] text-[#F7D8A5]">
+          <div className="p-2.5 rounded bg-notice-warning-bg border border-notice-warning-border text-[11px] text-notice-warning-text">
             Catatan: {cleanNotes}
           </div>
         )}

@@ -33,7 +33,7 @@ const MONTH_NAMES = [
 const STATUS_BORDER = {
   PENDING: 'border-l-warning',
   SCHEDULED: 'border-l-info',
-  IN_PROGRESS: 'border-l-emerald-500',
+  IN_PROGRESS: 'border-l-primary',
   DONE: 'border-l-emerald-400',
   CANCELLED: 'border-l-danger',
 };

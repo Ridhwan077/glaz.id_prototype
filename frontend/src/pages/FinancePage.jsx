@@ -162,7 +162,7 @@ export default function FinancePage() {
                 <span className="text-[11px] font-label font-semibold text-text-muted uppercase block">
                   Total Pemasukan (Cash In)
                 </span>
-                <span className="text-2xl font-heading font-black text-emerald-400 mt-1 block">
+                <span className="text-2xl font-heading font-bold text-emerald-400 mt-1 block">
                   {formatRupiah(report.totalIncome)}
                 </span>
                 <span className="text-[10px] text-text-muted mt-1 block">
@@ -179,14 +179,14 @@ export default function FinancePage() {
                 <span className="text-[11px] font-label font-semibold text-text-muted uppercase block">
                   Total Pengeluaran (Cash Out)
                 </span>
-                <span className="text-2xl font-heading font-black text-text-primary mt-1 block">
+                <span className="text-2xl font-heading font-bold text-text-primary mt-1 block">
                   {formatRupiah(report.totalExpense)}
                 </span>
                 <span className="text-[10px] text-text-muted mt-1 block">
                   Operasional, chemical & logistik
                 </span>
               </div>
-              <div className="p-3 rounded-xl bg-red-500/10 text-red-400 border border-red-500/20">
+              <div className="p-3 rounded-lg bg-danger/10 text-danger border border-danger/20">
                 <ArrowUpRight className="w-6 h-6" />
               </div>
             </div>
@@ -196,14 +196,14 @@ export default function FinancePage() {
                 <span className="text-[11px] font-label font-semibold text-text-muted uppercase block">
                   Net Cash Flow Studio
                 </span>
-                <span className="text-2xl font-heading font-black text-emerald-300 mt-1 block">
+                <span className="text-2xl font-heading font-bold text-emerald-300 mt-1 block">
                   {formatRupiah(report.netCashFlow)}
                 </span>
                 <span className="text-[10px] text-emerald-400/80 mt-1 block">
                   Surplus kas operasional
                 </span>
               </div>
-              <div className="p-3 rounded-xl bg-primary/30 text-emerald-300 border border-primary/50">
+              <div className="p-3 rounded-xl bg-emerald-500/12 text-emerald-400 border border-emerald-500/30">
                 <Wallet className="w-6 h-6" />
               </div>
             </div>
@@ -305,7 +305,7 @@ export default function FinancePage() {
                             CASH IN
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-red-500/15 text-red-400 font-bold border border-red-500/30 text-[10px]">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-danger/15 text-danger font-bold border border-danger/30 text-[10px]">
                             <ArrowUpRight className="w-3 h-3" />
                             CASH OUT
                           </span>
@@ -362,7 +362,7 @@ export default function FinancePage() {
                 Dasar komisi adalah 5% dari revenue pekerjaan per staf teknisi.
               </p>
             </div>
-            <span className="px-3 py-1 rounded bg-primary/20 text-emerald-400 border border-primary/40 font-bold font-mono">
+            <span className="px-3 py-1 rounded bg-emerald-500/12 text-emerald-400 border border-emerald-500/30 font-bold font-mono">
               Rate: 5.0%
             </span>
           </div>
@@ -398,7 +398,7 @@ export default function FinancePage() {
                       <td className="py-4 px-6 text-right font-mono text-emerald-400 font-bold">
                         {st.commissionRate}%
                       </td>
-                      <td className="py-4 px-6 text-right font-mono font-black text-emerald-400 text-sm">
+                      <td className="py-4 px-6 text-right font-mono font-semibold text-emerald-400 text-sm">
                         {formatRupiah(st.commissionAmount)}
                       </td>
                     </tr>

@@ -184,7 +184,7 @@ export default function CalendarView() {
             <span className="w-2 h-2 rounded-full bg-emerald-400" /> Sedang Dikerjakan
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-600" /> Selesai
+            <span className="w-2 h-2 rounded-full bg-emerald-500" /> Selesai
           </span>
         </div>
       </div>
@@ -261,7 +261,7 @@ export default function CalendarView() {
                     <span
                       className={`text-xs font-heading font-bold px-1.5 py-0.5 rounded ${
                         isToday
-                          ? 'bg-emerald-500 text-neutral font-black'
+                          ? 'bg-primary text-white font-bold'
                           : 'text-text-secondary'
                       }`}
                     >
@@ -283,14 +283,14 @@ export default function CalendarView() {
                           setSelectedBooking(b);
                           setDetailModalOpen(true);
                         }}
-                        className={`px-2 py-1 rounded text-[11px] font-label font-medium truncate cursor-pointer transition-transform hover:scale-[1.02] border ${
+                        className={`px-2 py-1 rounded text-[11px] font-label font-medium truncate cursor-pointer border ${
                           b.status === 'DONE'
-                            ? 'bg-emerald-950/60 border-emerald-800/80 text-emerald-300'
+                            ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-400'
                             : b.status === 'IN_PROGRESS'
-                            ? 'bg-emerald-900/60 border-emerald-600/80 text-emerald-200'
+                            ? 'bg-primary/12 border-primary/30 text-primary'
                             : b.status === 'CANCELLED'
-                            ? 'bg-red-950/60 border-red-800 text-red-300'
-                            : 'bg-amber-950/60 border-amber-800/80 text-amber-200'
+                            ? 'bg-danger/12 border-danger/30 text-danger'
+                            : 'bg-warning/12 border-warning/30 text-warning'
                         }`}
                         title={`${b.customerName} - ${b.vehicleBrand} ${b.vehicleModel} (${b.packageName})`}
                       >

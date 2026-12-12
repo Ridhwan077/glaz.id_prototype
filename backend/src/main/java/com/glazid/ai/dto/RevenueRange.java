@@ -7,20 +7,20 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * Forecast confidence interval matching Rentang in kontrak_respons.schema.json.
+ * Revenue prediction interval matching RentangRupiah in ai/api_forecasting.
  */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class ForecastRange {
+public class RevenueRange {
 
     @JsonProperty("tingkat")
     private Double tingkat;
 
-    @JsonProperty("bawah_rp")
-    private Long bawahRp;
+    @JsonProperty("bawah_idr")
+    private Long bawahIdr;
 
-    @JsonProperty("atas_rp")
-    private Long atasRp;
+    @JsonProperty("atas_idr")
+    private Long atasIdr;
 }

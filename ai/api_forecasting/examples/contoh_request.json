@@ -1,0 +1,62 @@
+{
+  "target_week_start": "2026-11-09",
+  "weekly_history": [
+    {
+      "week_start": "2026-09-14",
+      "bookings": 17,
+      "maintenance_bookings": 5,
+      "revenue_idr": 21750000.0,
+      "priced_bookings": null
+    },
+    {
+      "week_start": "2026-09-21",
+      "bookings": 9,
+      "maintenance_bookings": 5,
+      "revenue_idr": 13535000.0,
+      "priced_bookings": null
+    },
+    {
+      "week_start": "2026-09-28",
+      "bookings": 10,
+      "maintenance_bookings": 2,
+      "revenue_idr": 16100000.0,
+      "priced_bookings": null
+    },
+    {
+      "week_start": "2026-10-05",
+      "bookings": 11,
+      "maintenance_bookings": 1,
+      "revenue_idr": 32800000.0,
+      "priced_bookings": null
+    },
+    {
+      "week_start": "2026-10-12",
+      "bookings": 11,
+      "maintenance_bookings": 8,
+      "revenue_idr": 25150000.0,
+      "priced_bookings": null
+    },
+    {
+      "week_start": "2026-10-19",
+      "bookings": 10,
+      "maintenance_bookings": 5,
+      "revenue_idr": 10550000.0,
+      "priced_bookings": null
+    },
+    {
+      "week_start": "2026-10-26",
+      "bookings": 4,
+      "maintenance_bookings": 2,
+      "revenue_idr": 5200000.0,
+      "priced_bookings": null
+    },
+    {
+      "week_start": "2026-11-02",
+      "bookings": 7,
+      "maintenance_bookings": 0,
+      "revenue_idr": 14650000.0,
+      "priced_bookings": null
+    }
+  ],
+  "hari_libur": []
+}

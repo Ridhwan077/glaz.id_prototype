@@ -45,46 +45,46 @@ export default function Sidebar() {
   return (
     <aside className="w-64 bg-sidebar-bg border-r border-border flex flex-col h-screen sticky top-0 flex-shrink-0 select-none">
       {/* Brand Header */}
-      <div className="p-6 border-b border-border/60">
-        <h1 className="text-xl font-heading font-black tracking-widest text-text-primary">
-          GLAZ.ID
+      <div className="px-5 py-5 border-b border-border">
+        <h1 className="text-2xl font-heading font-semibold tracking-tight text-text-primary leading-none">
+          GLAZ<span className="text-primary">.ID</span>
         </h1>
-        <p className="text-[10px] font-label uppercase tracking-[0.25em] text-text-muted mt-0.5">
+        <p className="text-[11px] font-label text-text-muted mt-1.5">
           Automotive Studio
         </p>
       </div>
 
       {/* Nav Menu */}
-      <nav className="flex-1 px-3 py-4 space-y-1.5 overflow-y-auto">
+      <nav className="flex-1 px-2.5 py-4 space-y-0.5 overflow-y-auto">
         {navItems.map((item) => (
           <NavLink
             key={item.path}
             to={item.path}
             end={item.exact}
             className={({ isActive }) => `
-              flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-label font-medium
-              transition-all duration-150
+              flex items-center gap-3 px-3 py-2 rounded-md text-sm font-label font-medium
+              transition-colors duration-150
               ${
                 isActive
-                  ? 'bg-primary text-white shadow-sm font-semibold'
-                  : 'text-text-secondary hover:text-text-primary hover:bg-card-bg-alt/70'
+                  ? 'bg-text-primary text-page-bg font-semibold'
+                  : 'text-text-secondary hover:text-text-primary hover:bg-card-bg-alt'
               }
             `}
           >
-            <item.icon className="w-4 h-4 flex-shrink-0 opacity-80" />
+            <item.icon className="w-4 h-4 flex-shrink-0" />
             <span>{item.label}</span>
           </NavLink>
         ))}
       </nav>
 
       {/* User Profile Card at bottom */}
-      <div className="p-3 border-t border-border/60 relative">
+      <div className="p-3 border-t border-border relative">
         <div
           onClick={() => setShowUserMenu(!showUserMenu)}
-          className="flex items-center justify-between p-2 rounded-lg bg-card-bg-alt/80 hover:bg-card-bg border border-border/50 cursor-pointer transition-colors"
+          className="flex items-center justify-between p-2 rounded-md bg-card-bg-alt border border-border cursor-pointer transition-colors hover:border-border-light"
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-full bg-primary/40 border border-primary-light/50 flex items-center justify-center text-xs font-heading font-bold text-secondary flex-shrink-0">
+            <div className="w-8 h-8 rounded-full bg-text-primary flex items-center justify-center text-xs font-label font-bold text-page-bg flex-shrink-0">
               {user?.fullName
                 ? user.fullName
                     .split(' ')
@@ -107,7 +107,7 @@ export default function Sidebar() {
 
         {/* Dropdown Menu */}
         {showUserMenu && (
-          <div className="absolute bottom-16 left-3 right-3 bg-card-bg border border-border rounded-lg shadow-xl p-1 z-30 animate-in fade-in duration-150">
+          <div className="absolute bottom-16 left-3 right-3 bg-card-bg border border-border rounded-md shadow-lg p-1 z-30">
             <button
               onClick={handleLogout}
               className="w-full flex items-center gap-2 px-3 py-2 text-xs text-danger hover:bg-danger/10 rounded font-label transition-colors"
@@ -121,4 +121,3 @@ export default function Sidebar() {
     </aside>
   );
 }
-

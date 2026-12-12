@@ -19,6 +19,7 @@ public class CustomerRequest {
     private String phone;
 
     private String address;
+    private String area;
     private String notes;
 }
 

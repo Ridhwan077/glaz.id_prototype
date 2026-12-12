@@ -15,6 +15,7 @@ public class ServiceCategoryDto {
     private Long id;
     private String name;
     private String description;
+    private Boolean isMaintenance;
     private Boolean isActive;
     private List<ServicePackageDto> packages;
 }

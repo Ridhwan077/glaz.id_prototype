@@ -4,11 +4,11 @@ export default function LicensePlate({ plateNumber, className = '' }) {
   return (
     <span
       className={`
-        inline-flex items-center justify-center 
-        px-2.5 py-0.5 
-        bg-black/60 border border-neutral-700/80 
-        rounded text-xs font-mono font-bold tracking-wider 
-        text-neutral-200 shadow-inner
+        inline-flex items-center justify-center
+        px-2 py-0.5
+        bg-[#141414] border border-[#3a3a3a]
+        rounded font-mono font-semibold tracking-widest
+        text-[11px] text-[#f3efe6]
         ${className}
       `}
       title="Nomor Polisi"
@@ -17,4 +17,3 @@ export default function LicensePlate({ plateNumber, className = '' }) {
     </span>
   );
 }
-

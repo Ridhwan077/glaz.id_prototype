@@ -1,32 +1,46 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-  Users,
   Car,
   Plus,
   Search,
   Phone,
   MapPin,
   Calendar,
-  Eye,
-  Trash2,
-  FileText,
   Loader2,
-  Edit,
+  ChevronDown,
+  ShieldCheck,
+  ArrowRight,
+  MessageCircle,
+  Wrench,
+  CalendarPlus,
 } from 'lucide-react';
-import { customerAPI, vehicleAPI } from '../services/api';
+import { customerAPI, vehicleAPI, bookingAPI } from '../services/api';
 import LicensePlate from '../components/ui/LicensePlate';
+import StatusBadge from '../components/ui/StatusBadge';
 import Modal from '../components/ui/Modal';
 import Button from '../components/ui/Button';
 import { useToast } from '../components/ui/Toast';
+import {
+  formatIndonesianDate,
+  formatShortTime,
+  getWhatsAppUrl,
+} from '../utils/bookingHelpers';
 
 export default function CustomersVehicles() {
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
-  // Selected customer for detail/view vehicles
-  const [selectedCustomer, setSelectedCustomer] = useState(null);
-  const [detailModalOpen, setDetailModalOpen] = useState(false);
+  // Accordion state: expanded customer IDs & cached vehicles per customer
+  const [expandedIds, setExpandedIds] = useState({});
+  const [vehiclesByCustomer, setVehiclesByCustomer] = useState({});
+  const [loadingVehiclesMap, setLoadingVehiclesMap] = useState({});
+
+  // Selected vehicle button modal (detail + treatment history)
+  const [selectedVehicleContext, setSelectedVehicleContext] = useState(null); // { customer, vehicle }
+  const [vehicleBookings, setVehicleBookings] = useState([]);
+  const [loadingVehicleHistory, setLoadingVehicleHistory] = useState(false);
 
   // New Customer Modal
   const [customerModalOpen, setCustomerModalOpen] = useState(false);
@@ -51,32 +65,63 @@ export default function CustomersVehicles() {
 
   const [submitting, setSubmitting] = useState(false);
   const { showToast } = useToast();
+  const navigate = useNavigate();
 
-  const fetchCustomers = async () => {
+  const fetchCustomers = useCallback(async (queryText = '') => {
     try {
-      const res = await customerAPI.getAll({ search });
+      const res = await customerAPI.getAll({ search: queryText });
       setCustomers(res.data || []);
-    } catch (err) {
+    } catch {
       showToast('Gagal memuat data pelanggan', 'error');
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      fetchCustomers();
+      fetchCustomers(search);
     }, 250);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, fetchCustomers]);
 
-  const handleOpenCustomerDetail = async (c) => {
+  const loadVehiclesForCustomer = useCallback(async (customerId) => {
+    setLoadingVehiclesMap((prev) => ({ ...prev, [customerId]: true }));
     try {
-      const res = await customerAPI.getById(c.id);
-      setSelectedCustomer(res.data);
-      setDetailModalOpen(true);
-    } catch (err) {
-      showToast('Gagal memuat detail pelanggan', 'error');
+      const res = await vehicleAPI.getByCustomer(customerId);
+      setVehiclesByCustomer((prev) => ({
+        ...prev,
+        [customerId]: res.data || [],
+      }));
+    } catch {
+      showToast('Gagal memuat daftar kendaraan pelanggan', 'error');
+    } finally {
+      setLoadingVehiclesMap((prev) => ({ ...prev, [customerId]: false }));
+    }
+  }, [showToast]);
+
+  const handleToggleAccordion = (customer) => {
+    const cid = customer.id;
+    const willExpand = !expandedIds[cid];
+    setExpandedIds((prev) => ({ ...prev, [cid]: willExpand }));
+
+    if (willExpand && !vehiclesByCustomer[cid]) {
+      loadVehiclesForCustomer(cid);
+    }
+  };
+
+  const handleVehicleButtonClick = async (customer, vehicle) => {
+    setSelectedVehicleContext({ customer, vehicle });
+    setVehicleBookings([]);
+    setLoadingVehicleHistory(true);
+    try {
+      const res = await bookingAPI.getAll();
+      const history = (res.data || []).filter((b) => b.vehicleId === vehicle.id);
+      setVehicleBookings(history);
+    } catch {
+      showToast('Gagal memuat riwayat treatment kendaraan', 'error');
+    } finally {
+      setLoadingVehicleHistory(false);
     }
   };
 
@@ -88,7 +133,7 @@ export default function CustomersVehicles() {
       showToast('Pelanggan baru berhasil ditambahkan', 'success');
       setCustomerModalOpen(false);
       setCustomerForm({ name: '', phone: '', address: '', notes: '' });
-      fetchCustomers();
+      fetchCustomers(search);
     } catch (err) {
       showToast(err.response?.data?.message || 'Gagal menambahkan pelanggan', 'error');
     } finally {
@@ -98,7 +143,7 @@ export default function CustomersVehicles() {
 
   const handleOpenAddVehicle = (customerId) => {
     setVehicleForm({
-      customerId: customerId,
+      customerId,
       brand: '',
       model: '',
       size: 'M',
@@ -116,16 +161,31 @@ export default function CustomersVehicles() {
       await vehicleAPI.create(vehicleForm);
       showToast('Kendaraan berhasil ditambahkan ke garasi pelanggan', 'success');
       setVehicleModalOpen(false);
-      if (selectedCustomer && selectedCustomer.id === vehicleForm.customerId) {
-        handleOpenCustomerDetail(selectedCustomer);
-      }
-      fetchCustomers();
+      setExpandedIds((prev) => ({ ...prev, [vehicleForm.customerId]: true }));
+      await Promise.all([
+        loadVehiclesForCustomer(vehicleForm.customerId),
+        fetchCustomers(search),
+      ]);
     } catch (err) {
       showToast(err.response?.data?.message || 'Gagal menambahkan kendaraan', 'error');
     } finally {
       setSubmitting(false);
     }
   };
+
+  const formatRupiah = (val) => {
+    if (!val && val !== 0) return 'Rp 0';
+    return 'Rp ' + Number(val).toLocaleString('id-ID');
+  };
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh]">
+        <Loader2 className="w-8 h-8 text-emerald-500 animate-spin mb-3" />
+        <p className="text-sm font-label text-text-muted">Memuat data pelanggan & garasi...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -136,7 +196,7 @@ export default function CustomersVehicles() {
             Data Pelanggan & Garasi Kendaraan
           </h1>
           <p className="text-xs text-text-muted mt-0.5">
-            Database profil pemilik mobil premium, kontak WhatsApp, dan unit terdaftar
+            Klik baris pelanggan untuk membuka garasi dan memilih unit kendaraan terdaftar
           </p>
         </div>
 
@@ -161,154 +221,323 @@ export default function CustomersVehicles() {
             className="w-full pl-9 pr-3 py-2 rounded-lg bg-input-bg border border-input-border text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary"
           />
         </div>
-        <div className="text-xs text-text-muted">
-          Total {customers.length} Pelanggan
+        <div className="text-xs text-text-muted font-label">
+          Total <strong className="text-text-primary">{customers.length}</strong> Pelanggan
         </div>
       </div>
 
-      {/* Customers Table */}
-      <div className="rounded-xl bg-card-bg-alt/70 border border-border/80 overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-border/60 text-[11px] font-label font-semibold uppercase tracking-wider text-text-muted bg-card-bg/40">
-                <th className="py-3.5 px-6">Pelanggan</th>
-                <th className="py-3.5 px-6">WhatsApp</th>
-                <th className="py-3.5 px-6">Domisili / Alamat</th>
-                <th className="py-3.5 px-6 text-center">Unit Kendaraan</th>
-                <th className="py-3.5 px-6 text-center">Total Booking</th>
-                <th className="py-3.5 px-6 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/50">
-              {customers.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-12 text-center text-text-muted">
-                    Tidak ada data pelanggan yang sesuai pencarian.
-                  </td>
-                </tr>
-              ) : (
-                customers.map((c) => (
-                  <tr
-                    key={c.id}
-                    onClick={() => handleOpenCustomerDetail(c)}
-                    className="hover:bg-card-bg/60 transition-colors cursor-pointer"
+      {/* Customer Garage Accordion List */}
+      <div className="space-y-3">
+        {customers.length === 0 ? (
+          <div className="p-12 rounded-xl bg-card-bg border border-border/80 text-center text-xs text-text-muted">
+            Tidak ada data pelanggan yang sesuai pencarian.
+          </div>
+        ) : (
+          customers.map((c) => {
+            const isExpanded = Boolean(expandedIds[c.id]);
+            const customerVehicles = vehiclesByCustomer[c.id] || [];
+            const isLoadingVehicles = Boolean(loadingVehiclesMap[c.id]);
+            const initials = (c.name || 'P')
+              .split(' ')
+              .map((part) => part[0])
+              .slice(0, 2)
+              .join('')
+              .toUpperCase();
+            const waUrl = getWhatsAppUrl(c.phone);
+
+            return (
+              <div
+                key={c.id}
+                className={`rounded-xl border transition-colors overflow-hidden ${
+                  isExpanded
+                    ? 'bg-card-bg border-primary/60 shadow-md'
+                    : 'bg-card-bg-alt/80 border-border/80 hover:border-border-light'
+                }`}
+              >
+                {/* Accordion Header */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4">
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    onClick={() => handleToggleAccordion(c)}
+                    className="flex-1 flex items-center gap-3.5 text-left cursor-pointer group min-w-0"
                   >
-                    <td className="py-4 px-6">
-                      <div className="font-heading font-medium text-text-primary text-sm">
-                        {c.name}
+                    <div
+                      className={`p-1.5 rounded-lg border transition-all flex-shrink-0 ${
+                        isExpanded
+                          ? 'bg-primary text-white border-primary-light'
+                          : 'bg-card-bg border-border text-text-secondary group-hover:text-text-primary'
+                      }`}
+                    >
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform duration-200 ${
+                          isExpanded ? 'rotate-180' : 'rotate-0'
+                        }`}
+                      />
+                    </div>
+
+                    <div className="w-9 h-9 rounded-full bg-primary/25 border border-primary-light/40 flex items-center justify-center text-xs font-heading font-bold text-secondary flex-shrink-0">
+                      {initials}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-heading font-semibold text-sm text-text-primary truncate">
+                          {c.name}
+                        </span>
+                        <span className="font-mono text-xs text-text-secondary flex items-center gap-1">
+                          <Phone className="w-3 h-3 text-text-muted" />
+                          {c.phone}
+                        </span>
                       </div>
-                      {c.notes && (
-                        <div className="text-[11px] text-text-muted mt-0.5 line-clamp-1">
-                          {c.notes}
-                        </div>
-                      )}
-                    </td>
+                      <div className="text-[11px] text-text-muted mt-0.5 flex items-center gap-1.5 truncate">
+                        <MapPin className="w-3 h-3 flex-shrink-0" />
+                        <span className="truncate">{c.address || 'Alamat belum dicatat'}</span>
+                        {c.notes && <span className="hidden md:inline">• {c.notes}</span>}
+                      </div>
+                    </div>
+                  </button>
 
-                    <td className="py-4 px-6 font-mono text-text-secondary">
-                      {c.phone}
-                    </td>
+                  {/* Summary Badges & Quick Add Vehicle */}
+                  <div className="flex items-center justify-between sm:justify-end gap-2.5 pl-10 sm:pl-0 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleAccordion(c)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/12 text-emerald-400 font-bold border border-emerald-500/30 text-xs cursor-pointer hover:bg-emerald-500/20 transition-colors"
+                    >
+                      <Car className="w-3.5 h-3.5" />
+                      <span>{vehiclesByCustomer[c.id]?.length ?? c.vehicleCount} Unit</span>
+                    </button>
 
-                    <td className="py-4 px-6 text-text-secondary max-w-xs truncate">
-                      {c.address || '-'}
-                    </td>
+                    <span className="px-2.5 py-1 rounded-full bg-card-bg border border-border text-[11px] font-mono text-text-secondary">
+                      {c.bookingCount} Booking
+                    </span>
 
-                    <td className="py-4 px-6 text-center">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary/20 text-emerald-300 font-bold border border-primary/40 text-xs">
-                        <Car className="w-3 h-3" />
-                        {c.vehicleCount} Unit
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleOpenAddVehicle(c.id);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-card-bg border border-border hover:border-emerald-500/50 text-[11px] text-emerald-400 font-label font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                      title="Tambah Mobil"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Mobil</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Accordion Body: Customer Garage Vehicle Buttons */}
+                {isExpanded && (
+                  <div className="border-t border-border/70 bg-page-bg/45 px-5 py-4 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="text-xs text-text-secondary flex flex-wrap items-center gap-3">
+                        <span className="font-label font-semibold text-emerald-400 uppercase tracking-wider text-[11px]">
+                          Garasi Kendaraan ({customerVehicles.length} Unit)
+                        </span>
+                        {waUrl && (
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] text-emerald-400 hover:text-emerald-300 underline font-label"
+                          >
+                            <MessageCircle className="w-3 h-3" />
+                            Chat WhatsApp
+                          </a>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-text-muted">
+                        Klik tombol kendaraan untuk melihat detail & riwayat treatment
                       </span>
-                    </td>
+                    </div>
 
-                    <td className="py-4 px-6 text-center">
-                      <span className="text-xs text-text-secondary font-mono font-medium">
-                        {c.bookingCount} kali
-                      </span>
-                    </td>
-
-                    <td className="py-4 px-6 text-right" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-2">
-                        <button
+                    {isLoadingVehicles ? (
+                      <div className="py-6 flex items-center justify-center gap-2 text-xs text-text-muted">
+                        <Loader2 className="w-4 h-4 text-emerald-400 animate-spin" />
+                        <span>Memuat unit kendaraan...</span>
+                      </div>
+                    ) : customerVehicles.length === 0 ? (
+                      <div className="p-5 rounded-xl bg-card-bg border border-border/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                        <span className="text-text-muted">
+                          Belum ada mobil yang didaftarkan di garasi pelanggan ini.
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          icon={Plus}
                           onClick={() => handleOpenAddVehicle(c.id)}
-                          className="px-2 py-1 rounded bg-card-bg border border-border hover:border-emerald-500/50 text-[11px] text-emerald-400 font-label flex items-center gap-1"
-                          title="Tambah Mobil"
                         >
-                          <Plus className="w-3 h-3" />
-                          <span>Mobil</span>
-                        </button>
-                        <button
-                          onClick={() => handleOpenCustomerDetail(c)}
-                          className="p-1.5 rounded bg-card-bg border border-border hover:border-border-light text-text-secondary hover:text-text-primary"
-                          title="Lihat Garasi & Riwayat"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
+                          Daftarkan Unit Mobil
+                        </Button>
                       </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {customerVehicles.map((v) => (
+                          <button
+                            key={v.id}
+                            type="button"
+                            onClick={() => handleVehicleButtonClick(c, v)}
+                            className="p-4 rounded-xl bg-card-bg border border-border hover:border-emerald-500/60 hover:bg-emerald-500/10 text-left transition-all cursor-pointer group flex flex-col justify-between gap-3"
+                          >
+                            <div className="space-y-2">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <div className="p-2 rounded-lg bg-emerald-500/12 text-emerald-400 border border-emerald-500/30 flex-shrink-0">
+                                    <Car className="w-4 h-4" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="font-heading font-bold text-sm text-text-primary truncate group-hover:text-emerald-300 transition-colors">
+                                      {v.brand} {v.model}
+                                    </div>
+                                    <div className="text-[11px] text-text-muted truncate">
+                                      {v.color || 'Warna belum dicatat'}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/12 text-emerald-400 border border-emerald-500/30 flex-shrink-0">
+                                  Size {v.size}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center justify-between pt-1">
+                                <LicensePlate plateNumber={v.plateNumber} />
+                                <span className="inline-flex items-center gap-1 text-[11px] font-label font-semibold text-emerald-400 group-hover:translate-x-0.5 transition-transform">
+                                  <span>Detail</span>
+                                  <ArrowRight className="w-3.5 h-3.5" />
+                                </span>
+                              </div>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
       </div>
 
-      {/* DETAIL MODAL: CUSTOMER GARAGE & VEHICLES */}
-      {selectedCustomer && (
+      {/* VEHICLE DETAIL & TREATMENT HISTORY MODAL */}
+      {selectedVehicleContext && (
         <Modal
-          isOpen={detailModalOpen}
-          onClose={() => setDetailModalOpen(false)}
-          title={`Garasi Kendaraan: ${selectedCustomer.name}`}
-          subtitle={`Kontak: ${selectedCustomer.phone} • Alamat: ${selectedCustomer.address || '-'}`}
+          isOpen={Boolean(selectedVehicleContext)}
+          onClose={() => setSelectedVehicleContext(null)}
+          title={`${selectedVehicleContext.vehicle.brand} ${selectedVehicleContext.vehicle.model}`}
+          subtitle={`Pemilik: ${selectedVehicleContext.customer.name} • ${selectedVehicleContext.customer.phone}`}
           maxWidth="max-w-2xl"
         >
           <div className="space-y-5 text-xs">
-            <div className="flex items-center justify-between">
-              <h4 className="text-sm font-heading font-semibold text-text-primary">
-                Daftar Mobil Terdaftar ({selectedCustomer.vehicles?.length || 0} Unit)
-              </h4>
+            {/* Vehicle Summary Box */}
+            <div className="p-4 rounded-xl bg-card-bg-alt border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <LicensePlate plateNumber={selectedVehicleContext.vehicle.plateNumber} />
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/12 text-emerald-400 border border-emerald-500/30">
+                    Size {selectedVehicleContext.vehicle.size}
+                  </span>
+                </div>
+                <p className="text-[11px] text-text-secondary">
+                  Warna: {selectedVehicleContext.vehicle.color || 'Tidak dicatat'}
+                  {selectedVehicleContext.vehicle.notes
+                    ? ` • ${selectedVehicleContext.vehicle.notes}`
+                    : ''}
+                </p>
+              </div>
+
               <Button
-                variant="outline"
+                variant="primary"
                 size="sm"
-                onClick={() => handleOpenAddVehicle(selectedCustomer.id)}
-                icon={Plus}
+                icon={CalendarPlus}
+                onClick={() => {
+                  const cid = selectedVehicleContext.customer.id;
+                  const vid = selectedVehicleContext.vehicle.id;
+                  setSelectedVehicleContext(null);
+                  navigate('/booking/new', { state: { customerId: cid, vehicleId: vid } });
+                }}
               >
-                Tambah Unit Mobil
+                Booking Mobil Ini
               </Button>
             </div>
 
+            {/* Treatment History */}
             <div className="space-y-3">
-              {(!selectedCustomer.vehicles || selectedCustomer.vehicles.length === 0) ? (
-                <div className="p-6 text-center rounded-lg bg-card-bg-alt border border-border text-text-muted">
-                  Belum ada mobil yang didaftarkan untuk pelanggan ini.
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-heading font-semibold text-text-primary flex items-center gap-2">
+                  <Wrench className="w-4 h-4 text-emerald-400" />
+                  <span>Histori Treatment & Booking ({vehicleBookings.length})</span>
+                </h4>
+              </div>
+
+              {loadingVehicleHistory ? (
+                <div className="py-8 flex items-center justify-center gap-2 text-text-muted">
+                  <Loader2 className="w-4 h-4 text-emerald-400 animate-spin" />
+                  <span>Memuat histori treatment...</span>
+                </div>
+              ) : vehicleBookings.length === 0 ? (
+                <div className="p-6 text-center rounded-xl bg-card-bg-alt border border-border text-text-muted">
+                  Belum ada riwayat treatment atau booking untuk kendaraan ini.
                 </div>
               ) : (
-                selectedCustomer.vehicles.map((v) => (
-                  <div
-                    key={v.id}
-                    className="p-4 rounded-xl bg-card-bg-alt border border-border flex items-center justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-heading font-bold text-text-primary">
-                          {v.brand} {v.model}
-                        </span>
-                        <LicensePlate plateNumber={v.plateNumber} />
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-primary/30 text-emerald-400 border border-primary/50">
-                          Size {v.size}
+                <div className="space-y-2.5 max-h-[45vh] overflow-y-auto pr-1">
+                  {vehicleBookings.map((b) => (
+                    <div
+                      key={b.id}
+                      className="p-4 rounded-xl bg-card-bg-alt border border-border space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-heading font-bold text-text-primary text-sm">
+                            {b.packageName}
+                          </span>
+                          <StatusBadge status={b.status} />
+                        </div>
+                        <span className="font-mono font-bold text-emerald-400">
+                          {formatRupiah(b.finalPrice)}
                         </span>
                       </div>
-                      <div className="text-text-muted mt-1 text-[11px]">
-                        Warna: {v.color || 'Tidak dicatat'} {v.notes ? `• ${v.notes}` : ''}
+
+                      <div className="flex flex-wrap items-center gap-3 text-[11px] text-text-secondary">
+                        <span className="flex items-center gap-1">
+                          <Calendar className="w-3.5 h-3.5 text-text-muted" />
+                          {formatIndonesianDate(b.bookingDate)} ({formatShortTime(b.startTime)} WIB)
+                        </span>
+                        <span>
+                          • {b.location === 'HOME_SERVICE' ? 'Home Service' : 'Workshop Studio'}
+                        </span>
+                        {b.assignedStaff && b.assignedStaff.length > 0 && (
+                          <span>
+                            • Teknisi: {b.assignedStaff.map((s) => s.fullName).join(', ')}
+                          </span>
+                        )}
                       </div>
+
+                      {(b.warrantyDuration || b.maintenanceInterval) && (
+                        <div className="flex items-center gap-1.5 text-[11px] text-emerald-400/90">
+                          <ShieldCheck className="w-3.5 h-3.5 flex-shrink-0" />
+                          <span>
+                            {b.warrantyDuration ? `Garansi: ${b.warrantyDuration}` : ''}
+                            {b.warrantyDuration && b.maintenanceInterval ? ' • ' : ''}
+                            {b.maintenanceInterval ? `Maintenance: ${b.maintenanceInterval}` : ''}
+                          </span>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))
+                  ))}
+                </div>
               )}
             </div>
 
             <div className="flex justify-end pt-3 border-t border-border">
-              <Button variant="outline" size="sm" onClick={() => setDetailModalOpen(false)}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setSelectedVehicleContext(null)}
+              >
                 Tutup
               </Button>
             </div>
@@ -494,4 +723,3 @@ export default function CustomersVehicles() {
     </div>
   );
 }
-
