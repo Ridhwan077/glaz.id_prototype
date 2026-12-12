@@ -23,12 +23,7 @@ export default function Badge({
         ${className}
       `}
     >
-      {pulse && (
-        <span className="relative flex h-2 w-2">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-current opacity-75" />
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-current" />
-        </span>
-      )}
+      {pulse && <span className="h-2 w-2 rounded-full bg-current" />}
       {children}
     </span>
   );

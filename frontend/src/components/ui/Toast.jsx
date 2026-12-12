@@ -29,19 +29,18 @@ export function ToastProvider({ children }) {
           <div
             key={toast.id}
             className={`
-              pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 
-              rounded-lg shadow-xl border text-sm backdrop-blur-md transition-all
-              animate-in slide-in-from-bottom-5 duration-300
-              ${toast.type === 'success' ? 'bg-[#103B2C]/90 text-white border-success/40' : ''}
-              ${toast.type === 'error' ? 'bg-danger/90 text-white border-danger/40' : ''}
-              ${toast.type === 'warning' ? 'bg-warning/90 text-neutral border-warning/40' : ''}
-              ${toast.type === 'info' ? 'bg-info/90 text-white border-info/40' : ''}
+              pointer-events-auto flex items-center justify-between gap-3 px-4 py-3
+              rounded-md shadow-lg border text-sm
+              ${toast.type === 'success' ? 'bg-success text-white border-success/40' : ''}
+              ${toast.type === 'error' ? 'bg-danger text-white border-danger/40' : ''}
+              ${toast.type === 'warning' ? 'bg-warning text-[#241603] border-warning/40' : ''}
+              ${toast.type === 'info' ? 'bg-info text-white border-info/40' : ''}
             `}
           >
             <div className="flex items-center gap-2.5">
-              {toast.type === 'success' && <CheckCircle2 className="w-4 h-4 text-success flex-shrink-0" />}
+              {toast.type === 'success' && <CheckCircle2 className="w-4 h-4 text-white flex-shrink-0" />}
               {toast.type === 'error' && <AlertCircle className="w-4 h-4 text-white flex-shrink-0" />}
-              {toast.type === 'warning' && <AlertTriangle className="w-4 h-4 text-neutral flex-shrink-0" />}
+              {toast.type === 'warning' && <AlertTriangle className="w-4 h-4 text-[#241603] flex-shrink-0" />}
               {toast.type === 'info' && <Info className="w-4 h-4 text-white flex-shrink-0" />}
               <span className="font-body leading-snug">{toast.message}</span>
             </div>
@@ -65,4 +64,3 @@ export function useToast() {
   }
   return context;
 }
-
