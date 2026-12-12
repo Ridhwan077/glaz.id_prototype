@@ -18,6 +18,7 @@ public class StaffDto {
     private String fullName;
     private String phone;
     private String address;
+    private String homeArea;
     private String position;
     private Double commissionRate;
     private Boolean isActive;

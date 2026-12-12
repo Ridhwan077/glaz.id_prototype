@@ -1,0 +1,69 @@
+{
+  "status": "ok",
+  "model_name": "hgb_3_fitur",
+  "notes": null,
+  "target_week_start": "2026-11-09",
+  "predicted_bookings": 9.03,
+  "rentang_booking": {
+    "tingkat": 0.8,
+    "bawah": 4,
+    "atas": 14
+  },
+  "avg_order_value_idr": 1768797,
+  "estimated_revenue_idr": 15966666,
+  "rentang_revenue": {
+    "tingkat": 0.8,
+    "bawah_idr": 7100000,
+    "atas_idr": 24800000
+  },
+  "daily_estimate": {
+    "Senin": 0.85,
+    "Selasa": 1.13,
+    "Rabu": 1.21,
+    "Kamis": 1.3,
+    "Jumat": 1.02,
+    "Sabtu": 1.83,
+    "Minggu": 1.68
+  },
+  "tingkat_keyakinan": "rendah",
+  "catatan_libur": {
+    "ada_libur_senin_jumat": false,
+    "hari_libur": [],
+    "dipakai_mengubah_angka": false
+  },
+  "kualitas_data": {
+    "minggu_riwayat": 8,
+    "minggu_booking_nol": 0,
+    "porsi_booking_berharga": null,
+    "lolos_penjaga": true
+  },
+  "peringatan": [
+    {
+      "kode": "JUMLAH_BOOKING_BERHARGA_TIDAK_ADA",
+      "tingkat": "peringatan",
+      "pesan": "Jumlah booking berharga tidak dikirim."
+    },
+    {
+      "kode": "PENDAPATAN_BELUM_DIUJI",
+      "tingkat": "info",
+      "pesan": "Estimasi pendapatan belum diuji terhadap GLAZ.ID."
+    },
+    {
+      "kode": "PARAMETER_DARI_PROXY",
+      "tingkat": "info",
+      "pesan": "Lebar rentang dihitung dari bengkel proxy Cincinnati."
+    }
+  ],
+  "metadata": {
+    "versi_kontrak": "bookings-1.0-draft",
+    "model_name": "hgb_3_fitur",
+    "sumber_parameter": "proxy_cincinnati",
+    "tanggal_hitung": "2026-11-09"
+  },
+  "ringkasan": {
+    "teks": "Perkiraan booking minggu 9 Nov 2026 sampai 15 Nov 2026: sekitar 9.0 booking, dengan rentang 80% antara 4 dan 14. Tingkat keyakinan: rendah. Estimasi pendapatan sekitar Rp 16,0 juta (rentang kasar Rp 7,1 juta sampai Rp 24,8 juta). Jumlah booking berharga tidak dikirim. Estimasi pendapatan belum diuji terhadap GLAZ.ID. Lebar rentang dihitung dari bengkel proxy Cincinnati. Anggap ini perkiraan kasar, bukan target.",
+    "sumber": "template",
+    "alasan": "llm_nonaktif",
+    "model_llm": null
+  }
+}

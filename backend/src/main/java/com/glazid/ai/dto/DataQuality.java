@@ -7,7 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * Data quality metrics matching KualitasData in kontrak_respons.schema.json.
+ * Data quality metrics matching KualitasData in ai/api_forecasting (bookings-1.0-draft).
  */
 @Data
 @NoArgsConstructor
@@ -18,17 +18,11 @@ public class DataQuality {
     @JsonProperty("minggu_riwayat")
     private Integer mingguRiwayat;
 
-    @JsonProperty("minggu_dipakai")
-    private Integer mingguDipakai;
+    @JsonProperty("minggu_booking_nol")
+    private Integer mingguBookingNol;
 
-    @JsonProperty("minggu_harga_kosong")
-    private Integer mingguHargaKosong;
-
-    @JsonProperty("minggu_sepi")
-    private Integer mingguSepi;
-
-    @JsonProperty("order_per_minggu_rata2")
-    private Double orderPerMingguRata2;
+    @JsonProperty("porsi_booking_berharga")
+    private Double porsiBookingBerharga;
 
     @JsonProperty("lolos_penjaga")
     private Boolean lolosPenjaga;

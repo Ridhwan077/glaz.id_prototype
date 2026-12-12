@@ -1,7 +1,6 @@
 package com.glazid.ai.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -13,7 +12,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDate;
 
 /**
- * Weekly history item matching MingguRiwayat in kontrak_permintaan.schema.json.
+ * Weekly history item matching MingguRiwayat in ai/api_forecasting (bookings-1.0-draft).
  */
 @Data
 @NoArgsConstructor
@@ -21,21 +20,25 @@ import java.time.LocalDate;
 @Builder
 public class WeeklyHistoryItem {
 
-    @NotNull(message = "week_start wajib diisi")
+    @NotNull(message = "week_start wajib diisi (hari Senin)")
     @JsonProperty("week_start")
     private LocalDate weekStart;
 
-    @DecimalMin(value = "0.0", message = "weekly_rev_idr minimal 0")
-    @JsonProperty("weekly_rev_idr")
-    private Double weeklyRevIdr;
+    @NotNull(message = "bookings wajib diisi")
+    @Min(value = 0, message = "bookings minimal 0")
+    @JsonProperty("bookings")
+    private Integer bookings;
 
-    @NotNull(message = "weekly_orders wajib diisi")
-    @Min(value = 0, message = "weekly_orders minimal 0")
-    @JsonProperty("weekly_orders")
-    private Integer weeklyOrders;
+    @Builder.Default
+    @Min(value = 0, message = "maintenance_bookings minimal 0")
+    @JsonProperty("maintenance_bookings")
+    private Integer maintenanceBookings = 0;
 
-    @DecimalMin(value = "0.0", message = "pm_share minimal 0")
-    @DecimalMax(value = "1.0", message = "pm_share maksimal 1")
-    @JsonProperty("pm_share")
-    private Double pmShare;
+    @DecimalMin(value = "0.0", message = "revenue_idr minimal 0")
+    @JsonProperty("revenue_idr")
+    private Double revenueIdr;
+
+    @Min(value = 0, message = "priced_bookings minimal 0")
+    @JsonProperty("priced_bookings")
+    private Integer pricedBookings;
 }

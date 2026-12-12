@@ -1,37 +1,56 @@
 package com.glazid.ai.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 /**
- * Forecast response payload matching HasilPrakiraan in kontrak_respons.schema.json.
- * Includes an optional ringkasan_ai field reserved for future LLM narration integration.
+ * Forecast response payload matching ResponsPrakiraan in ai/api_forecasting
+ * (HGB 3 fitur + Gemini/template summary, contract bookings-1.0-draft).
  */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class ForecastResponse {
 
     @JsonProperty("status")
     private String status;
 
-    @JsonProperty("horizon")
-    private ForecastPeriod horizon;
+    @JsonProperty("model_name")
+    private String modelName;
 
-    @JsonProperty("level_dasar_rp")
-    private Long levelDasarRp;
+    @JsonProperty("notes")
+    private String notes;
 
-    @JsonProperty("perkiraan_tengah_rp")
-    private Long perkiraanTengahRp;
+    @JsonProperty("target_week_start")
+    private LocalDate targetWeekStart;
 
-    @JsonProperty("rentang")
-    private ForecastRange rentang;
+    @JsonProperty("predicted_bookings")
+    private Double predictedBookings;
+
+    @JsonProperty("rentang_booking")
+    private BookingRange rentangBooking;
+
+    @JsonProperty("avg_order_value_idr")
+    private Long avgOrderValueIdr;
+
+    @JsonProperty("estimated_revenue_idr")
+    private Long estimatedRevenueIdr;
+
+    @JsonProperty("rentang_revenue")
+    private RevenueRange rentangRevenue;
+
+    @JsonProperty("daily_estimate")
+    private Map<String, Double> dailyEstimate;
 
     @JsonProperty("tingkat_keyakinan")
     private String tingkatKeyakinan;
@@ -48,9 +67,6 @@ public class ForecastResponse {
     @JsonProperty("metadata")
     private ForecastMetadata metadata;
 
-    /**
-     * Reserved for future LLM (e.g. Gemini) narrative summary of the forecast result.
-     */
-    @JsonProperty("ringkasan_ai")
-    private String ringkasanAi;
+    @JsonProperty("ringkasan")
+    private ForecastSummary ringkasan;
 }

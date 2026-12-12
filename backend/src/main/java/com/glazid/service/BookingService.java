@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +28,8 @@ public class BookingService {
     private final BookingStaffRepository bookingStaffRepository;
     private final CashTransactionRepository cashTransactionRepository;
     private final UserRepository userRepository;
+    private final AppSettingService appSettingService;
+    private final MaintenanceReminderService maintenanceReminderService;
 
     @Transactional(readOnly = true)
     public List<BookingDto> getAllBookings(String search, String status, String date, Long staffId) {
@@ -89,9 +92,9 @@ public class BookingService {
                 .map(PackagePrice::getPrice)
                 .orElse(0.0);
 
-        // 2. Check for custom price
-        boolean isCustom = request.getCustomPrice() != null && request.getCustomPrice() > 0;
-        Double finalPrice = isCustom ? request.getCustomPrice() : standardPrice;
+        // 2. Check for custom price -> servicePrice excludes travel fee
+        boolean isCustom = request.getCustomPrice() != null && request.getCustomPrice() >= 0;
+        Double servicePrice = isCustom ? request.getCustomPrice() : standardPrice;
 
         // 3. Location check
         Booking.BookingLocation location;
@@ -100,6 +103,18 @@ public class BookingService {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("Lokasi harus WORKSHOP atau HOME_SERVICE");
         }
+
+        // 3b. Distance & travel fee calculation (manual override allowed)
+        Double distanceKm = location == Booking.BookingLocation.HOME_SERVICE ? request.getDistanceKm() : null;
+        Double travelFee;
+        if (location == Booking.BookingLocation.HOME_SERVICE) {
+            travelFee = request.getTravelFee() != null
+                    ? Math.max(0.0, request.getTravelFee())
+                    : appSettingService.calculateTravelFee(distanceKm);
+        } else {
+            travelFee = 0.0;
+        }
+        Double totalPrice = servicePrice + travelFee;
 
         // 4. Initial status (default PENDING or specified)
         Booking.BookingStatus status = Booking.BookingStatus.PENDING;
@@ -124,9 +139,13 @@ public class BookingService {
                 .estimatedDurationHours(duration)
                 .location(location)
                 .homeServiceAddress(request.getHomeServiceAddress())
+                .serviceArea(request.getServiceArea() != null ? request.getServiceArea() : customer.getArea())
+                .distanceKm(distanceKm)
                 .standardPrice(standardPrice)
                 .customPrice(request.getCustomPrice())
-                .finalPrice(finalPrice)
+                .servicePrice(servicePrice)
+                .travelFee(travelFee)
+                .totalPrice(totalPrice)
                 .isCustomPrice(isCustom)
                 .customPriceReason(request.getCustomPriceReason())
                 .status(status)
@@ -187,16 +206,38 @@ public class BookingService {
             } catch (IllegalArgumentException ignored) {}
         }
         booking.setHomeServiceAddress(request.getHomeServiceAddress());
+        if (request.getServiceArea() != null) {
+            booking.setServiceArea(request.getServiceArea());
+        }
 
-        // Custom price update
-        if (request.getCustomPrice() != null && request.getCustomPrice() > 0) {
+        // Custom price & service_price update
+        if (request.getCustomPrice() != null && request.getCustomPrice() >= 0) {
             booking.setIsCustomPrice(true);
             booking.setCustomPrice(request.getCustomPrice());
-            booking.setFinalPrice(request.getCustomPrice());
+            booking.setServicePrice(request.getCustomPrice());
             booking.setCustomPriceReason(request.getCustomPriceReason());
         } else if (Boolean.FALSE.equals(booking.getIsCustomPrice())) {
-            booking.setFinalPrice(booking.getStandardPrice());
+            booking.setServicePrice(booking.getStandardPrice());
         }
+
+        // Distance & travel fee update
+        if (booking.getLocation() == Booking.BookingLocation.HOME_SERVICE) {
+            if (request.getDistanceKm() != null) {
+                booking.setDistanceKm(request.getDistanceKm());
+            }
+            if (request.getTravelFee() != null) {
+                booking.setTravelFee(Math.max(0.0, request.getTravelFee()));
+            } else if (request.getDistanceKm() != null) {
+                booking.setTravelFee(appSettingService.calculateTravelFee(booking.getDistanceKm()));
+            }
+        } else {
+            booking.setDistanceKm(null);
+            booking.setTravelFee(0.0);
+        }
+
+        double currentServicePrice = booking.getServicePrice() != null ? booking.getServicePrice() : booking.getStandardPrice();
+        double currentTravelFee = booking.getTravelFee() != null ? booking.getTravelFee() : 0.0;
+        booking.setTotalPrice(currentServicePrice + currentTravelFee);
 
         if (request.getNotes() != null) {
             booking.setNotes(request.getNotes());
@@ -225,13 +266,23 @@ public class BookingService {
             throw new IllegalArgumentException("Status tidak valid: " + newStatusStr);
         }
 
-        Booking.BookingStatus previousStatus = booking.getStatus();
+        // RULE: Require at least 1 assigned technician before moving to DONE
+        if (newStatus == Booking.BookingStatus.DONE) {
+            if (booking.getAssignedStaff() == null || booking.getAssignedStaff().isEmpty()) {
+                throw new IllegalArgumentException("Minimal 1 teknisi harus ditugaskan sebelum booking diselesaikan (DONE)");
+            }
+            if (booking.getCompletedAt() == null) {
+                booking.setCompletedAt(LocalDateTime.now());
+            }
+        }
+
         booking.setStatus(newStatus);
         Booking saved = bookingRepository.save(booking);
 
-        // RULE: Cash In is automatically recorded when status becomes DONE
-        // Exactly one Cash In transaction per booking, connected to booking, using final_price
+        // RULE: When DONE -> freeze per-technician payout, record CASH_IN = total_price, and create maintenance reminder
         if (newStatus == Booking.BookingStatus.DONE) {
+            freezeTechnicianPayouts(saved);
+
             boolean alreadyHasCashIn = cashTransactionRepository.existsByBookingIdAndType(
                     booking.getId(), CashTransaction.TransactionType.CASH_IN);
 
@@ -241,10 +292,10 @@ public class BookingService {
                 CashTransaction transaction = CashTransaction.builder()
                         .type(CashTransaction.TransactionType.CASH_IN)
                         .booking(saved)
-                        .amount(saved.getFinalPrice())
+                        .amount(saved.getTotalPrice())
                         .category(saved.getServicePackage().getCategory().getName())
-                        .description("Pemasukan Booking #" + saved.getId() + " - " + 
-                                     saved.getCustomer().getName() + " (" + 
+                        .description("Pemasukan Booking #" + saved.getId() + " - " +
+                                     saved.getCustomer().getName() + " (" +
                                      saved.getServicePackage().getName() + ")")
                         .notes("Otomatis dicatat saat status booking menjadi SELESAI (DONE)")
                         .transactionDate(LocalDate.now())
@@ -253,6 +304,8 @@ public class BookingService {
 
                 cashTransactionRepository.save(transaction);
             }
+
+            maintenanceReminderService.createForCompletedBooking(saved);
         }
 
         return toDto(saved);
@@ -307,6 +360,31 @@ public class BookingService {
         }
     }
 
+    private void freezeTechnicianPayouts(Booking booking) {
+        double basePay = appSettingService.getBasePayPerTechnician();
+        double globalRate = appSettingService.getGlobalCommissionRate();
+        double travelAllowance = booking.getLocation() == Booking.BookingLocation.HOME_SERVICE
+                ? appSettingService.calculateTravelFee(booking.getDistanceKm())
+                : 0.0;
+        double servicePrice = booking.getServicePrice() != null ? booking.getServicePrice() : 0.0;
+
+        for (BookingStaff bs : booking.getAssignedStaff()) {
+            double rawStaffRate = bs.getStaff().getCommissionRate() != null
+                    ? bs.getStaff().getCommissionRate()
+                    : globalRate;
+            double effectiveRate = rawStaffRate > 1.0 ? rawStaffRate / 100.0 : rawStaffRate;
+            double commissionAmount = servicePrice * effectiveRate;
+            double totalPay = basePay + travelAllowance + commissionAmount;
+
+            bs.setBasePay(basePay);
+            bs.setTravelAllowance(travelAllowance);
+            bs.setCommissionRate(effectiveRate);
+            bs.setCommissionAmount(commissionAmount);
+            bs.setTotalPay(totalPay);
+            bookingStaffRepository.save(bs);
+        }
+    }
+
     public BookingDto toDto(Booking b) {
         List<StaffDto> staffList = b.getAssignedStaff().stream()
                 .map(bs -> StaffDto.builder()
@@ -315,14 +393,29 @@ public class BookingService {
                         .username(bs.getStaff().getUser().getUsername())
                         .fullName(bs.getStaff().getUser().getFullName())
                         .phone(bs.getStaff().getPhone())
+                        .homeArea(bs.getStaff().getHomeArea())
                         .position(bs.getStaff().getPosition())
                         .commissionRate(bs.getStaff().getCommissionRate())
                         .isActive(bs.getStaff().getIsActive())
                         .build())
                 .collect(Collectors.toList());
 
+        List<BookingDto.StaffPayoutDto> staffPayouts = b.getAssignedStaff().stream()
+                .map(bs -> BookingDto.StaffPayoutDto.builder()
+                        .staffId(bs.getStaff().getId())
+                        .staffName(bs.getStaff().getUser().getFullName())
+                        .basePay(bs.getBasePay())
+                        .travelAllowance(bs.getTravelAllowance())
+                        .commissionRate(bs.getCommissionRate())
+                        .commissionAmount(bs.getCommissionAmount())
+                        .totalPay(bs.getTotalPay())
+                        .build())
+                .collect(Collectors.toList());
+
         boolean hasCashIn = cashTransactionRepository.existsByBookingIdAndType(
                 b.getId(), CashTransaction.TransactionType.CASH_IN);
+
+        Integer intervalDays = b.getServicePackage().getMaintenanceIntervalDays();
 
         return BookingDto.builder()
                 .id(b.getId())
@@ -342,20 +435,28 @@ public class BookingService {
                 .productName(b.getServicePackage().getProductName())
                 .warrantyDuration(b.getServicePackage().getWarrantyDuration())
                 .warrantyDescription(b.getServicePackage().getWarrantyDescription())
-                .maintenanceInterval(b.getServicePackage().getMaintenanceInterval())
+                .maintenanceInterval(intervalDays != null ? intervalDays + " hari" : null)
+                .maintenanceIntervalDays(intervalDays)
                 .bookingDate(b.getBookingDate())
                 .startTime(b.getStartTime())
                 .estimatedDurationHours(b.getEstimatedDurationHours())
                 .location(b.getLocation().name())
                 .homeServiceAddress(b.getHomeServiceAddress())
+                .serviceArea(b.getServiceArea())
+                .distanceKm(b.getDistanceKm())
                 .standardPrice(b.getStandardPrice())
                 .customPrice(b.getCustomPrice())
-                .finalPrice(b.getFinalPrice())
+                .servicePrice(b.getServicePrice())
+                .travelFee(b.getTravelFee())
+                .totalPrice(b.getTotalPrice())
+                .finalPrice(b.getTotalPrice())
                 .isCustomPrice(b.getIsCustomPrice())
                 .customPriceReason(b.getCustomPriceReason())
                 .status(b.getStatus().name())
+                .completedAt(b.getCompletedAt())
                 .notes(b.getNotes())
                 .assignedStaff(staffList)
+                .staffPayouts(staffPayouts)
                 .isPaid(hasCashIn)
                 .createdAt(b.getCreatedAt())
                 .updatedAt(b.getUpdatedAt())

@@ -35,6 +35,11 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     List<Booking> findByBookingDateBetweenOrderByBookingDateAscStartTimeAsc(LocalDate start, LocalDate end);
 
+    List<Booking> findByStatusAndBookingDateBetweenOrderByBookingDateAsc(Booking.BookingStatus status, LocalDate start, LocalDate end);
+
+    @Query("SELECT MAX(b.bookingDate) FROM Booking b WHERE b.status = 'DONE'")
+    LocalDate findLatestDoneBookingDate();
+
     List<Booking> findAllByOrderByBookingDateDescStartTimeAsc();
 
     @Query("SELECT b FROM Booking b WHERE " +

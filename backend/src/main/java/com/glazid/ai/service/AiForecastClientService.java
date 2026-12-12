@@ -1,19 +1,29 @@
 package com.glazid.ai.service;
 
+import tools.jackson.databind.ObjectMapper;
 import com.glazid.ai.config.AiIntegrationProperties;
 import com.glazid.ai.dto.*;
+import com.glazid.entity.ForecastLog;
+import com.glazid.repository.ForecastLogRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.util.UriComponentsBuilder;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * HTTP client service bridging Spring Boot backend to the external AI forecasting model.
+ * HTTP client service bridging Spring Boot backend to ai/api_forecasting
+ * (FastAPI HGB 3 fitur + Gemini/template summary, contract bookings-1.0-draft).
  */
 @Service
 @Slf4j
@@ -21,36 +31,60 @@ public class AiForecastClientService {
 
     private final RestClient aiRestClient;
     private final AiIntegrationProperties properties;
+    private final ForecastLogRepository forecastLogRepository;
+    private final ObjectMapper objectMapper;
 
     public AiForecastClientService(@Qualifier("aiRestClient") RestClient aiRestClient,
-                                   AiIntegrationProperties properties) {
+                                   AiIntegrationProperties properties,
+                                   ForecastLogRepository forecastLogRepository,
+                                   ObjectMapper objectMapper) {
         this.aiRestClient = aiRestClient;
         this.properties = properties;
+        this.forecastLogRepository = forecastLogRepository;
+        this.objectMapper = objectMapper;
     }
 
     /**
-     * Send forecast request to the external AI model and return its structured response.
+     * Send forecast request to FastAPI POST /v1/forecast?ringkasan=... and persist audit log.
      */
-    public ForecastResponse requestForecast(ForecastRequest request) {
+    public ForecastResponse requestForecast(ForecastRequest request, boolean includeSummary) {
         if (properties.isMockEnabled()) {
-            log.info("AI mock mode enabled; returning sample forecast response matching contract 3.0-draft");
-            return buildMockResponse(request);
+            log.info("AI mock mode enabled; returning sample ResponsPrakiraan (bookings-1.0-draft)");
+            ForecastResponse mock = buildMockResponse(request, includeSummary);
+            saveLog(mock);
+            return mock;
         }
 
-        String targetUrl = properties.getForecastUrl();
+        String targetUrl = UriComponentsBuilder.fromUriString(properties.getForecastUrl())
+                .queryParam("ringkasan", includeSummary)
+                .toUriString();
+
         try {
-            ForecastResponse response = aiRestClient.post()
+            RestClient.RequestBodySpec spec = aiRestClient.post()
                     .uri(targetUrl)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .accept(MediaType.APPLICATION_JSON)
-                    .body(request)
+                    .accept(MediaType.APPLICATION_JSON);
+
+            if (properties.getApiKey() != null && !properties.getApiKey().isBlank()) {
+                spec.header("X-API-Key", properties.getApiKey());
+            }
+
+            ForecastResponse response = spec.body(request)
                     .retrieve()
                     .body(ForecastResponse.class);
 
             if (response == null) {
                 throw new AiServiceException("Model AI mengembalikan respons kosong dari " + targetUrl);
             }
+
+            saveLog(response);
             return response;
+        } catch (HttpClientErrorException ex) {
+            log.warn("FastAPI menolak request ({}) di {}: {}", ex.getStatusCode(), targetUrl, ex.getResponseBodyAsString());
+            throw new AiServiceException(
+                    "Model AI menolak request (HTTP " + ex.getStatusCode().value() + "): " + ex.getResponseBodyAsString(),
+                    ex
+            );
         } catch (RestClientException ex) {
             log.error("Gagal menghubungi service model AI di {}: {}", targetUrl, ex.getMessage());
             throw new AiServiceException(
@@ -60,51 +94,143 @@ public class AiForecastClientService {
         }
     }
 
-    private ForecastResponse buildMockResponse(ForecastRequest request) {
-        LocalDate baseDate = request.getTanggalAcuan() != null
-                ? request.getTanggalAcuan()
-                : LocalDate.now();
+    /**
+     * Proxy GET /v1/model-info from FastAPI (model metadata, features, LLM status).
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getModelInfo() {
+        String targetUrl = properties.buildUrl("/v1/model-info");
+        try {
+            RestClient.RequestHeadersSpec<?> spec = aiRestClient.get()
+                    .uri(targetUrl)
+                    .accept(MediaType.APPLICATION_JSON);
+
+            if (properties.getApiKey() != null && !properties.getApiKey().isBlank()) {
+                spec = spec.header("X-API-Key", properties.getApiKey());
+            }
+
+            return spec.retrieve().body(Map.class);
+        } catch (RestClientException ex) {
+            throw new AiServiceException("Gagal memanggil /v1/model-info: " + ex.getMessage(), ex);
+        }
+    }
+
+    /**
+     * Ping GET /health on FastAPI and return combined bridge + AI service status.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> checkAiServiceHealth() {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("bridgeStatus", "ready");
+        result.put("contractVersion", "bookings-1.0-draft");
+        result.put("forecastUrl", properties.getForecastUrl());
+        result.put("timeoutSeconds", properties.getTimeoutSeconds());
+        result.put("mockEnabled", properties.isMockEnabled());
+
+        if (properties.isMockEnabled()) {
+            result.put("aiServiceReachable", false);
+            result.put("aiServiceStatus", "mock_mode");
+            return result;
+        }
+
+        String healthUrl = properties.buildUrl("/health");
+        try {
+            Map<String, Object> remote = aiRestClient.get()
+                    .uri(healthUrl)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .retrieve()
+                    .body(Map.class);
+            result.put("aiServiceReachable", true);
+            result.put("aiServiceHealth", remote);
+        } catch (RestClientException ex) {
+            result.put("aiServiceReachable", false);
+            result.put("aiServiceError", ex.getMessage());
+        }
+        return result;
+    }
+
+    public List<ForecastLog> getRecentLogs() {
+        return forecastLogRepository.findTop20ByOrderByRequestedAtDesc();
+    }
+
+    private void saveLog(ForecastResponse response) {
+        try {
+            LocalDate targetWeekStart = response.getTargetWeekStart() != null
+                    ? response.getTargetWeekStart()
+                    : LocalDate.now().with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
+
+            String rawJson = objectMapper.writeValueAsString(response);
+
+            ForecastLog logEntry = ForecastLog.builder()
+                    .targetWeekStart(targetWeekStart)
+                    .predictedBookings(response.getPredictedBookings())
+                    .estimatedRevenueIdr(response.getEstimatedRevenueIdr() != null
+                            ? response.getEstimatedRevenueIdr().doubleValue()
+                            : null)
+                    .modelVersion(response.getModelName() != null ? response.getModelName() : "hgb_3_fitur")
+                    .status("ok".equalsIgnoreCase(response.getStatus()) ? "ok" : "ditolak")
+                    .rawResponse(rawJson)
+                    .build();
+
+            forecastLogRepository.save(logEntry);
+        } catch (Exception e) {
+            log.warn("Gagal menyimpan audit log ke forecast_logs: {}", e.getMessage());
+        }
+    }
+
+    private ForecastResponse buildMockResponse(ForecastRequest request, boolean includeSummary) {
+        LocalDate target = request.getTargetWeekStart() != null
+                ? request.getTargetWeekStart()
+                : LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+
+        Map<String, Double> daily = new LinkedHashMap<>();
+        daily.put("Senin", 0.85);
+        daily.put("Selasa", 1.13);
+        daily.put("Rabu", 1.21);
+        daily.put("Kamis", 1.30);
+        daily.put("Jumat", 1.02);
+        daily.put("Sabtu", 1.83);
+        daily.put("Minggu", 1.68);
 
         return ForecastResponse.builder()
                 .status("ok")
-                .horizon(ForecastPeriod.builder()
-                        .awal(baseDate)
-                        .akhir(baseDate.plusWeeks(4).minusDays(1))
-                        .build())
-                .levelDasarRp(60000000L)
-                .perkiraanTengahRp(60000000L)
-                .rentang(ForecastRange.builder()
-                        .tingkat(0.8)
-                        .bawahRp(32900000L)
-                        .atasRp(101200000L)
-                        .build())
+                .modelName("hgb_3_fitur")
+                .targetWeekStart(target)
+                .predictedBookings(9.03)
+                .rentangBooking(BookingRange.builder().tingkat(0.8).bawah(4).atas(14).build())
+                .avgOrderValueIdr(1768797L)
+                .estimatedRevenueIdr(15966666L)
+                .rentangRevenue(RevenueRange.builder().tingkat(0.8).bawahIdr(7100000L).atasIdr(24800000L).build())
+                .dailyEstimate(daily)
                 .tingkatKeyakinan("rendah")
                 .catatanLibur(HolidayNote.builder()
-                        .mingguLiburDiHorizon(0)
+                        .adaLiburSeninJumat(false)
                         .hariLibur(request.getHariLibur())
-                        .efekPerkiraanTotalPct(null)
                         .dipakaiMengubahAngka(false)
                         .build())
                 .kualitasData(DataQuality.builder()
-                        .mingguRiwayat(request.getRiwayat() != null ? request.getRiwayat().size() : 0)
-                        .mingguDipakai(request.getRiwayat() != null ? Math.min(request.getRiwayat().size(), 8) : 0)
-                        .mingguHargaKosong(0)
-                        .mingguSepi(0)
-                        .orderPerMingguRata2(8.0)
+                        .mingguRiwayat(request.getWeeklyHistory() != null ? request.getWeeklyHistory().size() : 0)
+                        .mingguBookingNol(0)
+                        .porsiBookingBerharga(1.0)
                         .lolosPenjaga(true)
                         .build())
                 .peringatan(List.of(ForecastWarning.builder()
-                        .kode("PARAMETER_DARI_SIMULASI")
+                        .kode("PARAMETER_DARI_PROXY")
                         .tingkat("info")
                         .pesan("Respons simulasi (mock mode aktif pada backend bridge).")
                         .build()))
                 .metadata(ForecastMetadata.builder()
-                        .versiKontrak("3.0-draft")
-                        .versiModel("level-dasar-8mgg-v1")
+                        .versiKontrak("bookings-1.0-draft")
+                        .modelName("hgb_3_fitur")
                         .sumberParameter("mock_backend_bridge")
-                        .tanggalHitung(baseDate)
+                        .tanggalHitung(LocalDate.now())
                         .build())
-                .ringkasanAi(null)
+                .ringkasan(includeSummary ? ForecastSummary.builder()
+                        .teks("Perkiraan simulasi minggu " + target + ": sekitar 9.0 booking (rentang 80%: 4–14).")
+                        .sumber("template")
+                        .alasan("llm_nonaktif")
+                        .modelLlm(null)
+                        .build() : null)
                 .build();
     }
 }

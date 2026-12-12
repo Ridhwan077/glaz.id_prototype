@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Repository for Customer entity operations.
@@ -12,12 +13,9 @@ import java.util.List;
 @Repository
 public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
-    /**
-     * Search customers by name or phone number.
-     *
-     * @param name  partial name to search (case-insensitive)
-     * @param phone partial phone number to search
-     * @return list of matching customers
-     */
     List<Customer> findByNameContainingIgnoreCaseOrPhoneContaining(String name, String phone);
+
+    boolean existsByPhone(String phone);
+
+    Optional<Customer> findByPhone(String phone);
 }

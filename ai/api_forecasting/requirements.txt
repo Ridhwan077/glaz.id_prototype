@@ -1,0 +1,11 @@
+# scikit-learn WAJIB 1.6.1: file model .joblib dilatih dengan versi ini dan tidak kompatibel lintas versi.
+scikit-learn==1.6.1
+numpy==2.2.6
+pandas==2.2.3
+scipy==1.18.1
+joblib==1.6.0
+fastapi==0.168.0
+uvicorn[standard]==0.56.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+google-genai==3.9.0

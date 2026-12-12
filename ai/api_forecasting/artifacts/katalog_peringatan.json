@@ -1,0 +1,46 @@
+{
+  "RIWAYAT_PENDEK": {
+    "tingkat": "blokir",
+    "pesan": "Riwayat booking belum cukup (minimal 8 minggu tutup buku)."
+  },
+  "TIDAK_ADA_BOOKING": {
+    "tingkat": "blokir",
+    "pesan": "Tidak ada booking pada 8 minggu terakhir."
+  },
+  "TARGET_TIDAK_VALID": {
+    "tingkat": "blokir",
+    "pesan": "Minggu target harus sesudah minggu riwayat terakhir."
+  },
+  "MINGGU_SEPI": {
+    "tingkat": "peringatan",
+    "pesan": "Ada minggu tanpa booking pada 8 minggu terakhir."
+  },
+  "DATA_TERLAMBAT": {
+    "tingkat": "peringatan",
+    "pesan": "Minggu target lebih dari satu minggu setelah data terakhir."
+  },
+  "LEBARAN_DI_MINGGU_TARGET": {
+    "tingkat": "peringatan",
+    "pesan": "Minggu target memuat Lebaran. Libur panjang tidak ditangani model."
+  },
+  "HARGA_TERCATAT_RENDAH": {
+    "tingkat": "peringatan",
+    "pesan": "Kurang dari 80% booking memiliki harga tercatat."
+  },
+  "JUMLAH_BOOKING_BERHARGA_TIDAK_ADA": {
+    "tingkat": "peringatan",
+    "pesan": "Jumlah booking berharga tidak dikirim."
+  },
+  "PENDAPATAN_TIDAK_DIHITUNG": {
+    "tingkat": "peringatan",
+    "pesan": "Data pendapatan tidak cukup untuk estimasi."
+  },
+  "PENDAPATAN_BELUM_DIUJI": {
+    "tingkat": "info",
+    "pesan": "Estimasi pendapatan belum diuji terhadap GLAZ.ID."
+  },
+  "PARAMETER_DARI_PROXY": {
+    "tingkat": "info",
+    "pesan": "Lebar rentang dihitung dari bengkel proxy Cincinnati."
+  }
+}

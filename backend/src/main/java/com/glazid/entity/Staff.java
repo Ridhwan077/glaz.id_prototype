@@ -28,13 +28,17 @@ public class Staff {
     private String phone;
     private String address;
 
-    @Column(columnDefinition = "TEXT DEFAULT 'Detailer'")
+    @Column(name = "home_area")
+    private String homeArea;
+
+    @Column(columnDefinition = "VARCHAR(100) DEFAULT 'Detailer'")
     private String position;
 
-    @Column(name = "commission_rate", nullable = false)
-    private Double commissionRate = 5.0;
+    @Column(name = "commission_rate")
+    private Double commissionRate;
 
     @Column(name = "is_active", nullable = false)
+    @Builder.Default
     private Boolean isActive = true;
 
     @OneToMany(mappedBy = "staff")
