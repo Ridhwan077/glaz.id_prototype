@@ -318,7 +318,7 @@ export default function BookingList() {
                           {b.packageName}
                         </div>
                         <div className="text-[10px] text-text-muted mt-0.5">
-                          {b.location === 'HOME_SERVICE' ? '🏡 Home Service' : '🏢 Workshop'}
+                          {b.location === 'HOME_SERVICE' ? 'Home Service' : 'Workshop'}
                           {b.warrantyDuration && ` • Garansi ${b.warrantyDuration}`}
                         </div>
                       </td>
@@ -330,7 +330,7 @@ export default function BookingList() {
                             {b.assignedStaff.map((s) => s.fullName).join(', ')}
                           </div>
                         ) : (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-label font-medium bg-[#3A2A1A] text-[#E5A84B] border border-[#5A3F20]">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-label font-medium bg-notice-badge-bg text-notice-badge-text border border-notice-badge-border">
                             Belum Ada Staf
                           </span>
                         )}
@@ -481,7 +481,7 @@ export default function BookingList() {
             </div>
 
             {selectedBooking.notes && (
-              <div className="p-3 rounded-lg bg-[#241F16] border border-[#523A1E] text-text-secondary">
+              <div className="p-3 rounded-lg bg-notice-warning-bg border border-notice-warning-border text-notice-warning-text">
                 <span className="text-warning font-semibold block text-[11px] mb-1">
                   Catatan Booking:
                 </span>

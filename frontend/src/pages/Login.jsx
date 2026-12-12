@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import { Shield, Lock, User, ArrowRight, Loader2 } from 'lucide-react';
+import ThemeToggle from '../components/ui/ThemeToggle';
 
 export default function Login() {
   const [username, setUsername] = useState('owner');
@@ -38,26 +39,30 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-page-bg flex flex-col justify-center items-center px-4 relative overflow-hidden">
-      {/* Background Glow */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-primary/20 rounded-full blur-3xl pointer-events-none" />
+    <div className="min-h-screen bg-page-bg flex flex-col justify-center items-center px-4 relative overflow-hidden transition-colors duration-200">
+      {/* Theme Toggle */}
+      <div className="absolute top-5 right-5 z-20">
+        <ThemeToggle />
+      </div>
 
       <div className="w-full max-w-md z-10">
         {/* Brand */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-card-bg border border-border-light mb-4 shadow-lg">
-            <Shield className="w-6 h-6 text-emerald-400" />
+        <div className="mb-8">
+          <div className="flex items-center gap-2.5 mb-3">
+            <div className="inline-flex items-center justify-center w-10 h-10 rounded-md bg-text-primary text-page-bg">
+              <Shield className="w-5 h-5" />
+            </div>
+            <h1 className="text-3xl font-heading font-semibold tracking-tight text-text-primary leading-none">
+              GLAZ<span className="text-primary">.ID</span>
+            </h1>
           </div>
-          <h1 className="text-3xl font-heading font-black tracking-widest text-text-primary">
-            GLAZ.ID
-          </h1>
-          <p className="text-xs font-label uppercase tracking-[0.3em] text-text-muted mt-1">
-            Automotive Studio Management
+          <p className="text-xs font-label text-text-muted">
+            Sistem operasional studio autodetailing
           </p>
         </div>
 
         {/* Login Box */}
-        <div className="bg-card-bg/90 backdrop-blur-md border border-border-light rounded-2xl p-8 shadow-2xl">
+        <div className="bg-card-bg border border-border rounded-xl p-8 shadow-sm">
           <h2 className="text-lg font-heading font-semibold text-text-primary mb-1">
             Masuk ke Sistem
           </h2>
@@ -109,7 +114,7 @@ export default function Login() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full mt-2 py-3 px-4 rounded-lg bg-primary hover:bg-primary-light text-white font-label font-semibold text-sm transition-all duration-200 shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className="w-full mt-2 py-3 px-4 rounded-md bg-primary hover:bg-primary-light text-white font-label font-semibold text-sm transition-colors duration-200 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {loading ? (
                 <>

@@ -148,7 +148,7 @@ export default function SettingsPage() {
               </div>
               <div>
                 <span className="text-text-muted block text-[11px]">Role Sistem:</span>
-                <span className="inline-block mt-1 px-2.5 py-0.5 rounded text-[11px] font-bold bg-primary/20 text-emerald-400 border border-primary/30">
+                <span className="inline-block mt-1 px-2.5 py-0.5 rounded text-[11px] font-bold bg-emerald-500/12 text-emerald-400 border border-emerald-500/30">
                   {user?.role === 'OWNER' ? 'OWNER / ADMIN' : 'STAFF STUDIO'}
                 </span>
               </div>
@@ -179,7 +179,7 @@ export default function SettingsPage() {
                 </div>
                 <div className="flex justify-between py-1">
                   <span>Design System:</span>
-                  <span className="text-emerald-400 font-semibold">GLAZ.ID Dark Luxury Automotive (#103B2C)</span>
+                  <span className="text-emerald-400 font-semibold">GLAZ.ID Luxury Automotive (Dark & Light)</span>
                 </div>
               </div>
             </div>
@@ -326,7 +326,7 @@ export default function SettingsPage() {
       {/* TAB 3: DAFTAR ASK FURTHER (OWNER ONLY) */}
       {isOwner && safeTab === 'ASK_FURTHER' && (
         <div className="space-y-4">
-          <div className="p-4 rounded-xl bg-[#241F16] border border-[#523A1E] text-xs text-[#F7D8A5] flex items-start gap-3">
+          <div className="p-4 rounded-xl bg-notice-warning-bg border border-notice-warning-border text-xs text-notice-warning-text flex items-start gap-3">
             <AlertTriangle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
             <div>
               <span className="font-heading font-bold text-sm block mb-1">

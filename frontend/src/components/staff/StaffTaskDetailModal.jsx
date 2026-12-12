@@ -95,7 +95,7 @@ export default function StaffTaskDetailModal({
                     key={step.key}
                     className={`px-3 py-2 rounded-lg border text-center font-label text-[11px] font-medium flex items-center justify-center gap-1.5 ${
                       isDone
-                        ? 'bg-primary/25 border-primary-light/60 text-emerald-300'
+                        ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-400'
                         : 'bg-page-bg/50 border-border text-text-muted'
                     }`}
                   >
@@ -116,7 +116,7 @@ export default function StaffTaskDetailModal({
 
         {/* Schedule Change Highlight */}
         {scheduleChanges.length > 0 && (
-          <div className="p-3.5 rounded-xl bg-[#241F16] border border-[#523A1E] text-[#F7D8A5] space-y-1.5">
+          <div className="p-3.5 rounded-xl bg-notice-warning-bg border border-notice-warning-border text-notice-warning-text space-y-1.5">
             <div className="flex items-center gap-2 font-heading font-bold text-xs text-warning">
               <AlertTriangle className="w-4 h-4 flex-shrink-0" />
               <span>Terdapat Perubahan Jadwal dari Owner</span>
@@ -142,7 +142,7 @@ export default function StaffTaskDetailModal({
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <LicensePlate plateNumber={booking.vehiclePlateNumber} />
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-primary/20 text-emerald-400 border border-primary/40">
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/12 text-emerald-400 border border-emerald-500/30">
                   Size {booking.vehicleSize}
                 </span>
                 {booking.vehicleColor && (
@@ -189,7 +189,7 @@ export default function StaffTaskDetailModal({
               className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                 booking.location === 'HOME_SERVICE'
                   ? 'bg-info/15 text-info border border-info/30'
-                  : 'bg-primary/20 text-emerald-400 border border-primary/30'
+                  : 'bg-emerald-500/12 text-emerald-400 border border-emerald-500/30'
               }`}
             >
               {booking.location === 'HOME_SERVICE' ? 'Home Service' : 'Workshop Studio'}

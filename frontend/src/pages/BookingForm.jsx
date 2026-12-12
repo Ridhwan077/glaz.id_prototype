@@ -86,10 +86,16 @@ export default function BookingForm() {
         setPackages(pRes.data || []);
         setStaffList(sRes.data || []);
 
+        const preselectedCustomerId = location.state?.customerId;
+        const preselectedVehicleId = location.state?.vehicleId;
+
         if (cRes.data && cRes.data.length > 0) {
-          const firstC = cRes.data[0];
-          setFormData((prev) => ({ ...prev, customerId: firstC.id }));
-          loadVehiclesForCustomer(firstC.id);
+          const initialCustomer =
+            (preselectedCustomerId &&
+              cRes.data.find((c) => c.id === Number(preselectedCustomerId))) ||
+            cRes.data[0];
+          setFormData((prev) => ({ ...prev, customerId: initialCustomer.id }));
+          loadVehiclesForCustomer(initialCustomer.id, preselectedVehicleId);
         } else {
           setIsNewCustomer(true);
           setIsNewVehicle(true);
@@ -113,16 +119,20 @@ export default function BookingForm() {
     loadData();
   }, []);
 
-  const loadVehiclesForCustomer = async (cid) => {
+  const loadVehiclesForCustomer = async (cid, preferredVehicleId = null) => {
     if (!cid) return;
     try {
       const res = await vehicleAPI.getByCustomer(cid);
       setVehicles(res.data || []);
       if (res.data && res.data.length > 0) {
+        const chosen =
+          (preferredVehicleId &&
+            res.data.find((v) => v.id === Number(preferredVehicleId))) ||
+          res.data[0];
         setFormData((prev) => ({
           ...prev,
-          vehicleId: res.data[0].id,
-          newVehicleSize: res.data[0].size,
+          vehicleId: chosen.id,
+          newVehicleSize: chosen.size,
         }));
         setIsNewVehicle(false);
       } else {
@@ -620,7 +630,7 @@ export default function BookingForm() {
                   onClick={() => handleStaffToggle(staff.id)}
                   className={`p-3 rounded-lg border cursor-pointer transition-all flex items-center justify-between ${
                     selected
-                      ? 'bg-primary/30 border-primary text-white font-medium'
+                      ? 'bg-primary/20 border-primary text-text-primary font-semibold'
                       : 'bg-card-bg-alt border-border text-text-secondary hover:border-border-light'
                   }`}
                 >
@@ -679,7 +689,7 @@ export default function BookingForm() {
               </label>
 
               {formData.isCustomPrice && (
-                <div className="space-y-2 pt-2 animate-in fade-in duration-200">
+                <div className="space-y-2 pt-2">
                   <input
                     type="number"
                     value={formData.customPrice}
@@ -700,7 +710,7 @@ export default function BookingForm() {
           </div>
 
           {/* Final Price Summary Box */}
-          <div className="p-4 rounded-lg bg-[#14261F] border border-[#225740] flex items-center justify-between">
+          <div className="p-4 rounded-lg bg-highlight-bg border border-highlight-border flex items-center justify-between">
             <div>
               <span className="text-xs font-label uppercase tracking-wider text-emerald-400 font-semibold block">
                 Total Harga Final Booking
@@ -711,7 +721,7 @@ export default function BookingForm() {
                   : 'Mengikuti Harga Standar Matrix'}
               </span>
             </div>
-            <span className="text-2xl font-heading font-black text-white">
+            <span className="text-2xl font-heading font-bold text-text-primary">
               {formatRupiah(finalCalculatedPrice)}
             </span>
           </div>

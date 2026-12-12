@@ -1,67 +1,151 @@
 @import "tailwindcss";
 
-/* GLAZ.ID Design System Custom Theme */
+/* ============================================================
+   GLAZ.ID — "Editorial Warm" design system
+   Light-first · warm paper + ink + rust accent
+   ============================================================ */
+
 @theme {
-  --color-primary: #103B2C;
-  --color-primary-light: #1A5A43;
-  --color-primary-dark: #0A2B1F;
-  --color-secondary: #F4EFE6;
-  --color-secondary-dark: #E5DDD1;
-  --color-tertiary: #11221C;
-  --color-neutral: #0D0F0E;
-  
-  --color-success: #22C55E;
-  --color-success-dark: #16A34A;
-  --color-warning: #F59E0B;
-  --color-warning-dark: #D97706;
-  --color-danger: #EF4444;
-  --color-danger-dark: #DC2626;
-  --color-info: #3B82F6;
-  
-  --color-page-bg: #0D0F0E;
-  --color-sidebar-bg: #11221C;
-  --color-card-bg: #1A2A23;
-  --color-card-bg-alt: #162019;
-  --color-table-header: #1A2A23;
-  --color-table-row-hover: #1E3028;
-  --color-input-bg: #162019;
-  --color-input-border: #2A3F34;
-  --color-border: #1E3028;
-  --color-border-light: #2A3F34;
-  
-  --color-text-primary: #F4EFE6;
-  --color-text-secondary: #9CA3AF;
-  --color-text-muted: #6B7280;
-  --color-text-accent: #22C55E;
-  
-  --font-heading: 'Space Grotesk', sans-serif;
-  --font-body: 'Hanken Grotesk', sans-serif;
-  --font-label: 'Space Grotesk', sans-serif;
+  /* Brand accent — rust / terracotta */
+  --color-primary: #9A3D1E;
+  --color-primary-light: #B54B28;
+  --color-primary-dark: #7A2F16;
+  --color-secondary: #1C1A17;
+  --color-secondary-dark: #3A332B;
+  --color-tertiary: #2A2620;
+  --color-neutral: #F3EFE6;
+
+  /* Semantic */
+  --color-success: #3E7A4E;
+  --color-success-dark: #2F5F3D;
+  --color-warning: #B4720C;
+  --color-warning-dark: #8F5A08;
+  --color-danger: #B3392F;
+  --color-danger-dark: #8F2C24;
+  --color-info: #2F5C8A;
+
+  /* Legacy emerald scale remapped to muted sage so old utilities restyle globally */
+  --color-emerald-300: #4E7A5A;
+  --color-emerald-400: #3E7A4E;
+  --color-emerald-500: #35704A;
+
+  /* Surfaces — warm paper */
+  --color-page-bg: #F3EFE6;
+  --color-sidebar-bg: #EDE7DA;
+  --color-card-bg: #FBF9F5;
+  --color-card-bg-alt: #EFEAE0;
+  --color-table-header: #EDE7DA;
+  --color-table-row-hover: #F5F1E8;
+  --color-input-bg: #FFFFFF;
+  --color-input-border: #D8D1C2;
+  --color-border: #E3DCCF;
+  --color-border-light: #CFC6B4;
+
+  /* Text — warm ink */
+  --color-text-primary: #1C1A17;
+  --color-text-secondary: #5A544B;
+  --color-text-muted: #8B8478;
+  --color-text-accent: #9A3D1E;
+
+  /* Notices */
+  --color-notice-warning-bg: #FBF1DD;
+  --color-notice-warning-border: #E8C98A;
+  --color-notice-warning-text: #7A4E12;
+  --color-notice-badge-bg: #F4EAD6;
+  --color-notice-badge-text: #8A5A16;
+  --color-notice-badge-border: #E2CB9E;
+  --color-highlight-bg: #F6EEE1;
+  --color-highlight-border: #E3BFA8;
+
+  /* Typography — editorial serif display + technical sans + mono for data */
+  --font-heading: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --font-body: 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-label: 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  /* Crisper, tighter radii */
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-2xl: 10px;
+  --radius-3xl: 14px;
+}
+
+/* Dark mode — warm ink paper (no green, no glow) */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-primary: #C9633C;
+  --color-primary-light: #DA7E58;
+  --color-primary-dark: #A44B29;
+  --color-secondary: #F1ECE1;
+  --color-secondary-dark: #D6CDBA;
+  --color-tertiary: #F1ECE1;
+  --color-neutral: #171512;
+
+  --color-success: #5E9E6C;
+  --color-success-dark: #4B8358;
+  --color-warning: #D9A036;
+  --color-warning-dark: #B47F22;
+  --color-danger: #E0604F;
+  --color-danger-dark: #C0453A;
+  --color-info: #6FA0D0;
+
+  --color-emerald-300: #8FBF98;
+  --color-emerald-400: #6EAD7A;
+  --color-emerald-500: #5E9E6C;
+
+  --color-page-bg: #171512;
+  --color-sidebar-bg: #1C1A15;
+  --color-card-bg: #221F1A;
+  --color-card-bg-alt: #1C1A15;
+  --color-table-header: #221F1A;
+  --color-table-row-hover: #26231D;
+  --color-input-bg: #1C1A15;
+  --color-input-border: #38342B;
+  --color-border: #2C2921;
+  --color-border-light: #3E3A30;
+
+  --color-text-primary: #F1ECE1;
+  --color-text-secondary: #A9A192;
+  --color-text-muted: #766F60;
+  --color-text-accent: #DA7E58;
+
+  --color-notice-warning-bg: #241F14;
+  --color-notice-warning-border: #5A4522;
+  --color-notice-warning-text: #EAC88A;
+  --color-notice-badge-bg: #33291A;
+  --color-notice-badge-text: #DDAE5C;
+  --color-notice-badge-border: #5A4522;
+  --color-highlight-bg: #241C15;
+  --color-highlight-border: #5A3A28;
 }
 
 /* Base styles */
 body {
-  @apply bg-page-bg text-text-primary font-body antialiased;
+  @apply bg-page-bg text-text-primary font-body antialiased transition-colors duration-200;
   margin: 0;
   min-height: 100vh;
 }
 
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-heading);
+  font-optical-sizing: auto;
+  letter-spacing: -0.01em;
 }
 
-/* Scrollbar styling */
+/* Restrained scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: var(--color-page-bg);
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
   background: var(--color-border-light);
-  border-radius: 3px;
+  border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--color-primary);
+  background: var(--color-text-muted);
 }
