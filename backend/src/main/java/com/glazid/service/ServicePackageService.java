@@ -33,6 +33,7 @@ public class ServicePackageService {
                         .id(cat.getId())
                         .name(cat.getName())
                         .description(cat.getDescription())
+                        .isMaintenance(cat.getIsMaintenance())
                         .isActive(cat.getIsActive())
                         .build())
                 .collect(Collectors.toList());
@@ -83,7 +84,7 @@ public class ServicePackageService {
                 .productName(request.getProductName())
                 .warrantyDuration(request.getWarrantyDuration())
                 .warrantyDescription(request.getWarrantyDescription())
-                .maintenanceInterval(request.getMaintenanceInterval())
+                .maintenanceIntervalDays(resolveMaintenanceDays(request))
                 .estimatedDurationHours(request.getEstimatedDurationHours())
                 .isActive(request.getIsActive() != null ? request.getIsActive() : true)
                 .build();
@@ -124,7 +125,7 @@ public class ServicePackageService {
         pkg.setProductName(request.getProductName());
         pkg.setWarrantyDuration(request.getWarrantyDuration());
         pkg.setWarrantyDescription(request.getWarrantyDescription());
-        pkg.setMaintenanceInterval(request.getMaintenanceInterval());
+        pkg.setMaintenanceIntervalDays(resolveMaintenanceDays(request));
         pkg.setEstimatedDurationHours(request.getEstimatedDurationHours());
         if (request.getIsActive() != null) {
             pkg.setIsActive(request.getIsActive());
@@ -173,11 +174,25 @@ public class ServicePackageService {
                 .productName(pkg.getProductName())
                 .warrantyDuration(pkg.getWarrantyDuration())
                 .warrantyDescription(pkg.getWarrantyDescription())
-                .maintenanceInterval(pkg.getMaintenanceInterval())
+                .maintenanceInterval(pkg.getMaintenanceIntervalDays() != null ? pkg.getMaintenanceIntervalDays() + " hari" : null)
+                .maintenanceIntervalDays(pkg.getMaintenanceIntervalDays())
                 .estimatedDurationHours(pkg.getEstimatedDurationHours())
                 .isActive(pkg.getIsActive())
                 .prices(priceMap)
                 .build();
+    }
+
+    private Integer resolveMaintenanceDays(ServicePackageRequest request) {
+        if (request.getMaintenanceIntervalDays() != null) {
+            return request.getMaintenanceIntervalDays();
+        }
+        if (request.getMaintenanceInterval() != null && !request.getMaintenanceInterval().isBlank()) {
+            String digits = request.getMaintenanceInterval().replaceAll("[^0-9]", "");
+            if (!digits.isEmpty()) {
+                return Integer.parseInt(digits);
+            }
+        }
+        return null;
     }
 }
 

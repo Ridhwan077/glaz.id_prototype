@@ -38,10 +38,13 @@ public class BookingRequest {
     private String location;
 
     private String homeServiceAddress;
+    private String serviceArea;
+    private Double distanceKm;
 
-    // Optional custom price
+    // Optional custom price & manual travel fee override
     private Double customPrice;
     private String customPriceReason;
+    private Double travelFee;
 
     private String status; // default PENDING
     private String notes;

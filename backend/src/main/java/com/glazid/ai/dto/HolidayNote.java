@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 import java.util.List;
 
 /**
- * Holiday impact note matching CatatanLibur in kontrak_respons.schema.json.
+ * Holiday note matching CatatanLibur in ai/api_forecasting (bookings-1.0-draft).
  */
 @Data
 @NoArgsConstructor
@@ -17,14 +17,11 @@ import java.util.List;
 @Builder
 public class HolidayNote {
 
-    @JsonProperty("minggu_libur_di_horizon")
-    private Integer mingguLiburDiHorizon;
+    @JsonProperty("ada_libur_senin_jumat")
+    private Boolean adaLiburSeninJumat;
 
     @JsonProperty("hari_libur")
     private List<HolidayItem> hariLibur;
-
-    @JsonProperty("efek_perkiraan_total_pct")
-    private List<Double> efekPerkiraanTotalPct;
 
     @Builder.Default
     @JsonProperty("dipakai_mengubah_angka")

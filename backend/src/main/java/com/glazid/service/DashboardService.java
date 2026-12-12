@@ -169,10 +169,11 @@ public class DashboardService {
                 .filter(b -> b.getStatus() == Booking.BookingStatus.DONE).count();
         int pendingTasks = totalTasks - completedTasks;
 
-        double commissionRate = staff.getCommissionRate() != null ? staff.getCommissionRate() : 5.0;
         double commissionToday = assignedTasks.stream()
                 .filter(b -> b.getStatus() == Booking.BookingStatus.DONE)
-                .mapToDouble(b -> b.getFinalPrice() * (commissionRate / 100.0))
+                .flatMap(b -> b.getAssignedStaff().stream())
+                .filter(bs -> bs.getStaff().getId().equals(staffId))
+                .mapToDouble(bs -> bs.getTotalPay() != null ? bs.getTotalPay() : 0.0)
                 .sum();
 
         List<BookingDto> taskDtos = assignedTasks.stream()

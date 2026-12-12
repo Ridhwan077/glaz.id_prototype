@@ -40,13 +40,14 @@ public class ServicePackage {
     @Column(name = "warranty_description")
     private String warrantyDescription;
 
-    @Column(name = "maintenance_interval")
-    private String maintenanceInterval;
+    @Column(name = "maintenance_interval_days")
+    private Integer maintenanceIntervalDays;
 
     @Column(name = "estimated_duration_hours")
     private Double estimatedDurationHours;
 
     @Column(name = "is_active", nullable = false)
+    @Builder.Default
     private Boolean isActive = true;
 
     @OneToMany(mappedBy = "servicePackage", cascade = CascadeType.ALL)

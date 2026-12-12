@@ -1,0 +1,47 @@
+package com.glazid.controller;
+
+import com.glazid.dto.StaffAttendanceDto;
+import com.glazid.dto.StaffAttendanceRequest;
+import com.glazid.service.StaffAttendanceService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/attendance")
+@RequiredArgsConstructor
+public class StaffAttendanceController {
+
+    private final StaffAttendanceService attendanceService;
+
+    @GetMapping
+    public ResponseEntity<List<StaffAttendanceDto>> getAttendance(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) Long staffId) {
+        if (staffId != null) {
+            return ResponseEntity.ok(attendanceService.getAttendanceByStaff(staffId));
+        }
+        return ResponseEntity.ok(attendanceService.getAttendanceByDate(date));
+    }
+
+    @PostMapping("/check-in")
+    public ResponseEntity<StaffAttendanceDto> checkIn(
+            @RequestBody(required = false) StaffAttendanceRequest request,
+            Authentication authentication) {
+        String username = authentication != null ? authentication.getName() : null;
+        return ResponseEntity.ok(attendanceService.checkIn(request, username));
+    }
+
+    @PostMapping("/check-out")
+    public ResponseEntity<StaffAttendanceDto> checkOut(
+            @RequestBody(required = false) StaffAttendanceRequest request,
+            Authentication authentication) {
+        String username = authentication != null ? authentication.getName() : null;
+        return ResponseEntity.ok(attendanceService.checkOut(request, username));
+    }
+}

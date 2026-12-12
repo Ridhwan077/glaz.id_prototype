@@ -20,6 +20,7 @@ public class StaffRequest {
 
     private String phone;
     private String address;
+    private String homeArea;
     private String position;
     private Double commissionRate;
     private Boolean isActive;

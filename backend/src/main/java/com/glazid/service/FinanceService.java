@@ -124,7 +124,9 @@ public class FinanceService {
 
         List<MonthlyFinanceReportDto.ServiceBreakdownDto> serviceBreakdown = new ArrayList<>();
         for (Map.Entry<String, List<Booking>> entry : byService.entrySet()) {
-            double rev = entry.getValue().stream().mapToDouble(Booking::getFinalPrice).sum();
+            double rev = entry.getValue().stream()
+                    .mapToDouble(b -> b.getTotalPrice() != null ? b.getTotalPrice() : 0.0)
+                    .sum();
             double pct = totalIncome > 0 ? (rev / totalIncome) * 100 : 0.0;
             serviceBreakdown.add(MonthlyFinanceReportDto.ServiceBreakdownDto.builder()
                     .serviceName(entry.getKey())
@@ -134,34 +136,48 @@ public class FinanceService {
                     .build());
         }
 
-        // 2. Staff Commission Breakdown (5% of revenue per staff assignment)
+        // 2. Staff Payout Breakdown (from frozen booking_staff snapshots: base_pay + travel_allowance + commission)
         List<Staff> allStaff = staffRepository.findAll();
         List<MonthlyFinanceReportDto.StaffCommissionDto> staffBreakdown = new ArrayList<>();
+        double totalTechnicianPayout = 0.0;
 
         for (Staff st : allStaff) {
-            double staffRevenue = 0.0;
+            double staffServiceRevenue = 0.0;
+            double totalBasePay = 0.0;
+            double totalTravelAllowance = 0.0;
+            double totalCommission = 0.0;
+            double totalPay = 0.0;
             int jobsCount = 0;
 
             for (Booking b : monthBookings) {
-                boolean workedOnIt = b.getAssignedStaff().stream()
-                        .anyMatch(bs -> bs.getStaff().getId().equals(st.getId()));
-                if (workedOnIt) {
-                    jobsCount++;
-                    staffRevenue += b.getFinalPrice();
+                for (BookingStaff bs : b.getAssignedStaff()) {
+                    if (bs.getStaff().getId().equals(st.getId())) {
+                        jobsCount++;
+                        staffServiceRevenue += b.getServicePrice() != null ? b.getServicePrice() : 0.0;
+                        totalBasePay += bs.getBasePay() != null ? bs.getBasePay() : 0.0;
+                        totalTravelAllowance += bs.getTravelAllowance() != null ? bs.getTravelAllowance() : 0.0;
+                        totalCommission += bs.getCommissionAmount() != null ? bs.getCommissionAmount() : 0.0;
+                        totalPay += bs.getTotalPay() != null ? bs.getTotalPay() : 0.0;
+                    }
                 }
             }
 
-            double rate = st.getCommissionRate() != null ? st.getCommissionRate() : 5.0;
-            double commission = staffRevenue * (rate / 100.0);
+            totalTechnicianPayout += totalPay;
+            double displayRatePct = st.getCommissionRate() != null
+                    ? (st.getCommissionRate() <= 1.0 ? st.getCommissionRate() * 100.0 : st.getCommissionRate())
+                    : 5.0;
 
             staffBreakdown.add(MonthlyFinanceReportDto.StaffCommissionDto.builder()
                     .staffId(st.getId())
                     .staffName(st.getUser().getFullName())
                     .position(st.getPosition())
                     .completedJobsCount(jobsCount)
-                    .totalJobRevenue(staffRevenue)
-                    .commissionRate(rate)
-                    .commissionAmount(commission)
+                    .totalJobRevenue(staffServiceRevenue)
+                    .totalBasePay(totalBasePay)
+                    .totalTravelAllowance(totalTravelAllowance)
+                    .commissionRate(displayRatePct)
+                    .commissionAmount(totalCommission)
+                    .totalPay(totalPay)
                     .build());
         }
 
@@ -192,6 +208,7 @@ public class FinanceService {
                 .month(month)
                 .totalIncome(totalIncome)
                 .totalExpense(totalExpense)
+                .totalTechnicianPayout(totalTechnicianPayout)
                 .netCashFlow(totalIncome - totalExpense)
                 .serviceBreakdown(serviceBreakdown)
                 .staffBreakdown(staffBreakdown)

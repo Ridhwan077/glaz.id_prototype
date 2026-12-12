@@ -1,0 +1,737 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API Prakiraan Booking Bengkel",
+    "description": "\nPrakiraan jumlah booking **minggu depan** untuk satu bengkel, memakai model **HGB 3 fitur** (tanpa fitur libur),\nlengkap dengan rentang 80%, estimasi pendapatan, perkiraan harian, tingkat keyakinan, dan ringkasan teks.\n\n* Status `ditolak` (riwayat kurang, target tidak valid, dll.) dikembalikan dengan **HTTP 200** dan `status: \"ditolak\"`,\n  bukan error HTTP. Cek field `status` dan `peringatan`.\n* Input yang melanggar skema (mis. `week_start` bukan Senin) dibalas **HTTP 422**.\n* Hari libur hanya dicatat di `catatan_libur`; tidak dipakai mengubah angka.\n",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "sistem"
+        ],
+        "summary": "Cek layanan hidup",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/model-info": {
+      "get": {
+        "tags": [
+          "sistem"
+        ],
+        "summary": "Info model dan parameter",
+        "operationId": "model_info_v1_model_info_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      }
+    },
+    "/v1/forecast": {
+      "post": {
+        "tags": [
+          "prakiraan"
+        ],
+        "summary": "Prakiraan booking minggu depan",
+        "operationId": "forecast_v1_forecast_post",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "ringkasan",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Sertakan ringkasan teks (LLM dengan fallback template)",
+              "default": true,
+              "title": "Ringkasan"
+            },
+            "description": "Sertakan ringkasan teks (LLM dengan fallback template)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PermintaanPrakiraan"
+              },
+              "examples": {
+                "contoh": {
+                  "summary": "8 minggu riwayat",
+                  "value": {
+                    "target_week_start": "2026-11-09",
+                    "weekly_history": [
+                      {
+                        "week_start": "2026-09-14",
+                        "bookings": 17,
+                        "maintenance_bookings": 5,
+                        "revenue_idr": 21750000.0
+                      },
+                      {
+                        "week_start": "2026-09-21",
+                        "bookings": 9,
+                        "maintenance_bookings": 5,
+                        "revenue_idr": 13535000.0
+                      },
+                      {
+                        "week_start": "2026-09-28",
+                        "bookings": 10,
+                        "maintenance_bookings": 2,
+                        "revenue_idr": 16100000.0
+                      },
+                      {
+                        "week_start": "2026-10-05",
+                        "bookings": 11,
+                        "maintenance_bookings": 1,
+                        "revenue_idr": 32800000.0
+                      },
+                      {
+                        "week_start": "2026-10-12",
+                        "bookings": 11,
+                        "maintenance_bookings": 8,
+                        "revenue_idr": 25150000.0
+                      },
+                      {
+                        "week_start": "2026-10-19",
+                        "bookings": 10,
+                        "maintenance_bookings": 5,
+                        "revenue_idr": 10550000.0
+                      },
+                      {
+                        "week_start": "2026-10-26",
+                        "bookings": 4,
+                        "maintenance_bookings": 2,
+                        "revenue_idr": 5200000.0
+                      },
+                      {
+                        "week_start": "2026-11-02",
+                        "bookings": 7,
+                        "maintenance_bookings": 0,
+                        "revenue_idr": 14650000.0
+                      }
+                    ],
+                    "hari_libur": []
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponsPrakiraan"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CatatanLibur": {
+        "properties": {
+          "ada_libur_senin_jumat": {
+            "type": "boolean",
+            "title": "Ada Libur Senin Jumat"
+          },
+          "hari_libur": {
+            "items": {
+              "$ref": "#/components/schemas/HariLibur"
+            },
+            "type": "array",
+            "title": "Hari Libur"
+          },
+          "dipakai_mengubah_angka": {
+            "type": "boolean",
+            "title": "Dipakai Mengubah Angka",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "ada_libur_senin_jumat",
+          "hari_libur"
+        ],
+        "title": "CatatanLibur"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HariLibur": {
+        "properties": {
+          "tanggal": {
+            "type": "string",
+            "format": "date",
+            "title": "Tanggal"
+          },
+          "nama": {
+            "type": "string",
+            "title": "Nama"
+          },
+          "jenis": {
+            "type": "string",
+            "enum": [
+              "nasional",
+              "cuti_bersama",
+              "lebaran"
+            ],
+            "title": "Jenis",
+            "default": "nasional"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tanggal",
+          "nama"
+        ],
+        "title": "HariLibur"
+      },
+      "KodePeringatan": {
+        "type": "string",
+        "enum": [
+          "RIWAYAT_PENDEK",
+          "TIDAK_ADA_BOOKING",
+          "TARGET_TIDAK_VALID",
+          "MINGGU_SEPI",
+          "DATA_TERLAMBAT",
+          "LEBARAN_DI_MINGGU_TARGET",
+          "HARGA_TERCATAT_RENDAH",
+          "JUMLAH_BOOKING_BERHARGA_TIDAK_ADA",
+          "PENDAPATAN_TIDAK_DIHITUNG",
+          "PENDAPATAN_BELUM_DIUJI",
+          "PARAMETER_DARI_PROXY"
+        ],
+        "title": "KodePeringatan"
+      },
+      "KualitasData": {
+        "properties": {
+          "minggu_riwayat": {
+            "type": "integer",
+            "title": "Minggu Riwayat"
+          },
+          "minggu_booking_nol": {
+            "type": "integer",
+            "title": "Minggu Booking Nol"
+          },
+          "porsi_booking_berharga": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Porsi Booking Berharga"
+          },
+          "lolos_penjaga": {
+            "type": "boolean",
+            "title": "Lolos Penjaga"
+          }
+        },
+        "type": "object",
+        "required": [
+          "minggu_riwayat",
+          "minggu_booking_nol",
+          "lolos_penjaga"
+        ],
+        "title": "KualitasData"
+      },
+      "Metadata": {
+        "properties": {
+          "versi_kontrak": {
+            "type": "string",
+            "title": "Versi Kontrak"
+          },
+          "model_name": {
+            "type": "string",
+            "title": "Model Name"
+          },
+          "sumber_parameter": {
+            "type": "string",
+            "title": "Sumber Parameter"
+          },
+          "tanggal_hitung": {
+            "type": "string",
+            "format": "date",
+            "title": "Tanggal Hitung"
+          }
+        },
+        "type": "object",
+        "required": [
+          "versi_kontrak",
+          "model_name",
+          "sumber_parameter",
+          "tanggal_hitung"
+        ],
+        "title": "Metadata"
+      },
+      "MingguRiwayat": {
+        "properties": {
+          "week_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Week Start",
+            "description": "Tanggal Senin awal minggu (YYYY-MM-DD)"
+          },
+          "bookings": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Bookings",
+            "description": "Jumlah booking pada minggu itu"
+          },
+          "maintenance_bookings": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Maintenance Bookings",
+            "description": "Dari total booking, berapa yang servis berkala",
+            "default": 0
+          },
+          "revenue_idr": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Idr",
+            "description": "Pendapatan minggu itu (Rupiah), opsional"
+          },
+          "priced_bookings": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priced Bookings",
+            "description": "Jumlah booking yang punya harga tercatat, opsional"
+          }
+        },
+        "type": "object",
+        "required": [
+          "week_start",
+          "bookings"
+        ],
+        "title": "MingguRiwayat"
+      },
+      "Peringatan": {
+        "properties": {
+          "kode": {
+            "$ref": "#/components/schemas/KodePeringatan"
+          },
+          "tingkat": {
+            "type": "string",
+            "enum": [
+              "blokir",
+              "peringatan",
+              "info"
+            ],
+            "title": "Tingkat"
+          },
+          "pesan": {
+            "type": "string",
+            "title": "Pesan"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kode",
+          "tingkat",
+          "pesan"
+        ],
+        "title": "Peringatan"
+      },
+      "PermintaanPrakiraan": {
+        "properties": {
+          "target_week_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Target Week Start",
+            "description": "Senin awal minggu yang ingin diprakirakan"
+          },
+          "weekly_history": {
+            "items": {
+              "$ref": "#/components/schemas/MingguRiwayat"
+            },
+            "type": "array",
+            "maxItems": 260,
+            "title": "Weekly History",
+            "description": "Riwayat mingguan, minimal 8 minggu berturut-turut berakhir di minggu terakhir yang sudah tutup buku"
+          },
+          "hari_libur": {
+            "items": {
+              "$ref": "#/components/schemas/HariLibur"
+            },
+            "type": "array",
+            "title": "Hari Libur",
+            "description": "Hari libur. Hanya dicatat di response; TIDAK dipakai mengubah angka prediksi.",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_week_start",
+          "weekly_history"
+        ],
+        "title": "PermintaanPrakiraan"
+      },
+      "Rentang": {
+        "properties": {
+          "tingkat": {
+            "type": "number",
+            "title": "Tingkat"
+          },
+          "bawah": {
+            "type": "integer",
+            "title": "Bawah"
+          },
+          "atas": {
+            "type": "integer",
+            "title": "Atas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tingkat",
+          "bawah",
+          "atas"
+        ],
+        "title": "Rentang"
+      },
+      "RentangRupiah": {
+        "properties": {
+          "tingkat": {
+            "type": "number",
+            "title": "Tingkat"
+          },
+          "bawah_idr": {
+            "type": "integer",
+            "title": "Bawah Idr"
+          },
+          "atas_idr": {
+            "type": "integer",
+            "title": "Atas Idr"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tingkat",
+          "bawah_idr",
+          "atas_idr"
+        ],
+        "title": "RentangRupiah"
+      },
+      "ResponsPrakiraan": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "ditolak"
+            ],
+            "title": "Status"
+          },
+          "model_name": {
+            "type": "string",
+            "title": "Model Name"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "target_week_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Target Week Start"
+          },
+          "predicted_bookings": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Predicted Bookings"
+          },
+          "rentang_booking": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rentang"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "avg_order_value_idr": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Order Value Idr"
+          },
+          "estimated_revenue_idr": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Revenue Idr"
+          },
+          "rentang_revenue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RentangRupiah"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "daily_estimate": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Estimate"
+          },
+          "tingkat_keyakinan": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "rendah",
+                  "sedang",
+                  "tinggi"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tingkat Keyakinan"
+          },
+          "catatan_libur": {
+            "$ref": "#/components/schemas/CatatanLibur"
+          },
+          "kualitas_data": {
+            "$ref": "#/components/schemas/KualitasData"
+          },
+          "peringatan": {
+            "items": {
+              "$ref": "#/components/schemas/Peringatan"
+            },
+            "type": "array",
+            "title": "Peringatan"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/Metadata"
+          },
+          "ringkasan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RingkasanAPI"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "model_name",
+          "target_week_start",
+          "catatan_libur",
+          "kualitas_data",
+          "peringatan",
+          "metadata"
+        ],
+        "title": "ResponsPrakiraan",
+        "description": "Response API = kontrak DS + ringkasan. Field `ringkasan` null jika query ringkasan=false."
+      },
+      "RingkasanAPI": {
+        "properties": {
+          "teks": {
+            "type": "string",
+            "title": "Teks",
+            "description": "Ringkasan siap tampil, Bahasa Indonesia"
+          },
+          "sumber": {
+            "type": "string",
+            "enum": [
+              "llm",
+              "template"
+            ],
+            "title": "Sumber",
+            "description": "'llm' = ditulis Gemini, 'template' = teks tetap (fallback)"
+          },
+          "alasan": {
+            "type": "string",
+            "enum": [
+              "lolos_guardrail",
+              "cache",
+              "status_ditolak",
+              "llm_nonaktif",
+              "llm_error",
+              "gagal_guardrail"
+            ],
+            "title": "Alasan",
+            "description": "Mengapa sumber tersebut dipakai"
+          },
+          "model_llm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Llm",
+            "description": "Nama model Gemini bila sumber = llm"
+          }
+        },
+        "type": "object",
+        "required": [
+          "teks",
+          "sumber",
+          "alasan"
+        ],
+        "title": "RingkasanAPI"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "APIKeyHeader": {
+        "type": "apiKey",
+        "description": "API key layanan",
+        "in": "header",
+        "name": "X-API-Key"
+      }
+    }
+  }
+}

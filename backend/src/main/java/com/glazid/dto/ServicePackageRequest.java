@@ -26,6 +26,7 @@ public class ServicePackageRequest {
     private String warrantyDuration;
     private String warrantyDescription;
     private String maintenanceInterval;
+    private Integer maintenanceIntervalDays;
     private Double estimatedDurationHours;
     private Boolean isActive;
 

@@ -52,25 +52,42 @@ public class Booking {
     @Column(name = "home_service_address")
     private String homeServiceAddress;
 
+    @Column(name = "service_area")
+    private String serviceArea;
+
+    @Column(name = "distance_km")
+    private Double distanceKm;
+
     @Column(name = "standard_price", nullable = false)
     private Double standardPrice;
 
     @Column(name = "custom_price")
     private Double customPrice;
 
-    @Column(name = "final_price", nullable = false)
-    private Double finalPrice;
-
     @Column(name = "is_custom_price", nullable = false)
+    @Builder.Default
     private Boolean isCustomPrice = false;
 
     @Column(name = "custom_price_reason")
     private String customPriceReason;
 
+    @Column(name = "service_price", nullable = false)
+    private Double servicePrice;
+
+    @Column(name = "travel_fee", nullable = false)
+    @Builder.Default
+    private Double travelFee = 0.0;
+
+    @Column(name = "total_price", nullable = false)
+    private Double totalPrice;
+
     @Column(nullable = false)
     @Enumerated(EnumType.STRING)
     @Builder.Default
     private BookingStatus status = BookingStatus.PENDING;
+
+    @Column(name = "completed_at")
+    private LocalDateTime completedAt;
 
     private String notes;
 

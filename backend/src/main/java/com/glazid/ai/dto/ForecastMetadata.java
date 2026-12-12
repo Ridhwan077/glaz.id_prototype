@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDate;
 
 /**
- * Forecast metadata matching Metadata in kontrak_respons.schema.json.
+ * Forecast metadata matching Metadata in ai/api_forecasting (bookings-1.0-draft).
  */
 @Data
 @NoArgsConstructor
@@ -19,10 +19,10 @@ public class ForecastMetadata {
 
     @Builder.Default
     @JsonProperty("versi_kontrak")
-    private String versiKontrak = "3.0-draft";
+    private String versiKontrak = "bookings-1.0-draft";
 
-    @JsonProperty("versi_model")
-    private String versiModel;
+    @JsonProperty("model_name")
+    private String modelName;
 
     @JsonProperty("sumber_parameter")
     private String sumberParameter;

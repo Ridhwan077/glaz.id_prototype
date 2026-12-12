@@ -1,0 +1,62 @@
+{
+  "periode": {
+    "mulai": "2025-11-03",
+    "selesai": "2026-11-15"
+  },
+  "n_kunjungan": 478,
+  "n_minggu": 54,
+  "rata2_booking_per_minggu": 8.85,
+  "std_booking_per_minggu": 2.86,
+  "porsi_hari": {
+    "Senin": 0.0941,
+    "Selasa": 0.1255,
+    "Rabu": 0.1339,
+    "Kamis": 0.1444,
+    "Jumat": 0.113,
+    "Sabtu": 0.2029,
+    "Minggu": 0.1862
+  },
+  "jam_tersibuk": {
+    "9": 146,
+    "10": 113,
+    "14": 44
+  },
+  "porsi_home_service": 78.66,
+  "porsi_layanan": {
+    "Coating & Full Packages": 34.52,
+    "Promo Coating / Package": 24.9,
+    "Maintenance Wash": 19.04,
+    "PPF (Paint Protection Film)": 6.28,
+    "Wrapping / Two-Tone": 5.65,
+    "Warranty / Repair Visit": 3.77,
+    "Other / Ambiguous": 3.35,
+    "Detailing & Polish": 1.26,
+    "Window Film / Tint": 1.26
+  },
+  "median_nilai_order_idr": 1800000,
+  "rata2_nilai_order_idr": 1738746,
+  "median_uang_jalan_idr": 100000,
+  "kelengkapan_pct": {
+    "Ukuran kendaraan diketahui": 9.0,
+    "Inisial teknisi tercatat": 26.8,
+    "Wilayah / workshop terbaca": 67.6,
+    "Harga tercatat (termasuk gratis)": 73.6,
+    "Nomor HP tercatat": 78.0
+  },
+  "estimasi_biaya_teknisi": {
+    "aturan": "per teknisi: 50000 + 7000 x (km - 10) jika km > 10 + komisi x nilai layanan tanpa uang jalan",
+    "komisi_default": 0.05,
+    "median_per_teknisi_per_pekerjaan_idr": 140000,
+    "n_pekerjaan_teknisi_tercatat": 116,
+    "rata2_teknisi_per_pekerjaan": 1.7,
+    "median_total_per_pekerjaan_idr": 179250,
+    "median_porsi_order_pct": 22.1,
+    "asumsi_uang_jalan_teknisi_sama_dengan_kalender": true
+  },
+  "porsi_maintenance": 0.1904,
+  "catatan": [
+    "Angka berasal dari ekspor Google Calendar GLAZ.ID periode 3 Nov 2025 sampai 15 Nov 2026.",
+    "Median dan rata-rata nilai order hanya dihitung dari pesanan yang harganya tercatat.",
+    "Ukuran kendaraan tidak dihitung porsinya karena sebagian besar tidak tertulis di catatan kalender."
+  ]
+}
