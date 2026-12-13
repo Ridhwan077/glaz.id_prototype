@@ -303,7 +303,7 @@ export default function CustomersVehicles() {
                     <button
                       type="button"
                       onClick={() => handleToggleAccordion(c)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/12 text-emerald-400 font-bold border border-emerald-500/30 text-xs cursor-pointer hover:bg-emerald-500/20 transition-colors"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/45 text-xs cursor-pointer hover:bg-emerald-500/20 transition-colors"
                     >
                       <Car className="w-3.5 h-3.5" />
                       <span>{vehiclesByCustomer[c.id]?.length ?? c.vehicleCount} Unit</span>
@@ -319,7 +319,7 @@ export default function CustomersVehicles() {
                         e.stopPropagation();
                         handleOpenAddVehicle(c.id);
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-card-bg border border-border hover:border-emerald-500/50 text-[11px] text-emerald-400 font-label font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                      className="px-2.5 py-1 rounded-lg bg-card-bg border border-border hover:border-emerald-500/62 text-[11px] text-emerald-400 font-label font-semibold flex items-center gap-1 cursor-pointer transition-colors"
                       title="Tambah Mobil"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -379,12 +379,12 @@ export default function CustomersVehicles() {
                             key={v.id}
                             type="button"
                             onClick={() => handleVehicleButtonClick(c, v)}
-                            className="p-4 rounded-xl bg-card-bg border border-border hover:border-emerald-500/60 hover:bg-emerald-500/10 text-left transition-all cursor-pointer group flex flex-col justify-between gap-3"
+                            className="p-4 rounded-xl bg-card-bg border border-border hover:border-emerald-500/70 hover:bg-emerald-500/18 text-left transition-all cursor-pointer group flex flex-col justify-between gap-3"
                           >
                             <div className="space-y-2">
                               <div className="flex items-start justify-between gap-2">
                                 <div className="flex items-center gap-2 min-w-0">
-                                  <div className="p-2 rounded-lg bg-emerald-500/12 text-emerald-400 border border-emerald-500/30 flex-shrink-0">
+                                  <div className="p-2 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/45 flex-shrink-0">
                                     <Car className="w-4 h-4" />
                                   </div>
                                   <div className="min-w-0">
@@ -397,7 +397,7 @@ export default function CustomersVehicles() {
                                   </div>
                                 </div>
 
-                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/12 text-emerald-400 border border-emerald-500/30 flex-shrink-0">
+                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/45 flex-shrink-0">
                                   Size {v.size}
                                 </span>
                               </div>
@@ -437,7 +437,7 @@ export default function CustomersVehicles() {
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <LicensePlate plateNumber={selectedVehicleContext.vehicle.plateNumber} />
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/12 text-emerald-400 border border-emerald-500/30">
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/45">
                     Size {selectedVehicleContext.vehicle.size}
                   </span>
                 </div>

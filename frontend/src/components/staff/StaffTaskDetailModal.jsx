@@ -95,7 +95,7 @@ export default function StaffTaskDetailModal({
                     key={step.key}
                     className={`px-3 py-2 rounded-lg border text-center font-label text-[11px] font-medium flex items-center justify-center gap-1.5 ${
                       isDone
-                        ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-400'
+                        ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-400'
                         : 'bg-page-bg/50 border-border text-text-muted'
                     }`}
                   >
@@ -142,7 +142,7 @@ export default function StaffTaskDetailModal({
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <LicensePlate plateNumber={booking.vehiclePlateNumber} />
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/12 text-emerald-400 border border-emerald-500/30">
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/45">
                   Size {booking.vehicleSize}
                 </span>
                 {booking.vehicleColor && (
@@ -188,8 +188,8 @@ export default function StaffTaskDetailModal({
             <span
               className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                 booking.location === 'HOME_SERVICE'
-                  ? 'bg-info/15 text-info border border-info/30'
-                  : 'bg-emerald-500/12 text-emerald-400 border border-emerald-500/30'
+                  ? 'bg-info/24 text-info border border-info/45'
+                  : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/45'
               }`}
             >
               {booking.location === 'HOME_SERVICE' ? 'Home Service' : 'Workshop Studio'}
@@ -210,7 +210,7 @@ export default function StaffTaskDetailModal({
                     href={waUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 border border-emerald-500/30 text-[10px] font-label font-semibold transition-colors"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/24 text-emerald-400 hover:bg-emerald-500/32 border border-emerald-500/45 text-[10px] font-label font-semibold transition-colors"
                   >
                     <MessageCircle className="w-3 h-3" />
                     WhatsApp

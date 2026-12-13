@@ -15,6 +15,7 @@ import CustomersVehicles from './pages/CustomersVehicles';
 import ServicesPricing from './pages/ServicesPricing';
 import StaffManagement from './pages/StaffManagement';
 import FinancePage from './pages/FinancePage';
+import RemindersPage from './pages/RemindersPage';
 import SettingsPage from './pages/SettingsPage';
 import { Loader2 } from 'lucide-react';
 
@@ -152,6 +153,14 @@ export default function App() {
                 element={
                   <ProtectedRoute ownerOnly>
                     <FinancePage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="reminders"
+                element={
+                  <ProtectedRoute ownerOnly>
+                    <RemindersPage />
                   </ProtectedRoute>
                 }
               />

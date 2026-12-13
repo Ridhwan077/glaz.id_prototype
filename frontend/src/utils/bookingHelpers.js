@@ -9,6 +9,18 @@ export function getLocalIsoDate(date = new Date()) {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * Safely read a numeric app setting. The fallback is used ONLY when the setting
+ * is missing or not a number — a legitimate 0 is preserved (e.g. base pay = 0),
+ * so nothing is silently replaced by a hard-coded default.
+ */
+export function numberSetting(settingsMap, key, fallback) {
+  const raw = settingsMap?.[key];
+  if (raw === null || raw === undefined || String(raw).trim() === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 export function formatIndonesianDate(dateStr) {
   if (!dateStr) return '-';
   const parts = String(dateStr).split('-').map(Number);

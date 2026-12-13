@@ -383,7 +383,7 @@ export default function BookingList() {
 
                           <button
                             onClick={() => handleOpenReschedule(b)}
-                            className="p-1.5 rounded bg-card-bg border border-border hover:border-warning/50 text-warning hover:bg-warning/10 transition-colors cursor-pointer"
+                            className="p-1.5 rounded bg-card-bg border border-border hover:border-warning/60 text-warning hover:bg-warning/18 transition-colors cursor-pointer"
                             title="Atur Ulang Jadwal (Reschedule)"
                           >
                             <RefreshCw className="w-3.5 h-3.5" />
@@ -394,7 +394,7 @@ export default function BookingList() {
                               setSelectedBooking(b);
                               setDeleteModalOpen(true);
                             }}
-                            className="p-1.5 rounded bg-card-bg border border-border hover:border-danger/50 text-danger hover:bg-danger/10 transition-colors cursor-pointer"
+                            className="p-1.5 rounded bg-card-bg border border-border hover:border-danger/60 text-danger hover:bg-danger/18 transition-colors cursor-pointer"
                             title="Hapus Booking"
                           >
                             <Trash2 className="w-3.5 h-3.5" />

@@ -54,20 +54,20 @@ export default function StaffTaskCard({
             {task.vehicleBrand} {task.vehicleModel}
           </span>
           <LicensePlate plateNumber={task.vehiclePlateNumber} />
-          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/12 text-emerald-400 border border-emerald-500/30">
+          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/45">
             Size {task.vehicleSize}
           </span>
           <StatusBadge status={task.status} />
 
           {isRescheduled && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-label font-semibold bg-warning/15 text-warning border border-warning/30">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-label font-semibold bg-warning/24 text-warning border border-warning/45">
               <AlertTriangle className="w-3 h-3" />
               Perubahan Jadwal
             </span>
           )}
 
           {isReminderSoon && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-label font-semibold bg-info/15 text-info border border-info/30">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-label font-semibold bg-info/24 text-info border border-info/45">
               <BellRing className="w-3 h-3" />
               {minutesUntil <= 0 ? 'Jadwal Dimulai' : `Mulai ${minutesUntil} mnt lagi`}
             </span>
@@ -159,7 +159,7 @@ export default function StaffTaskCard({
         )}
 
         {task.status === 'DONE' && (
-          <span className="text-xs font-semibold text-emerald-400 px-3 py-1.5 rounded bg-emerald-500/10 border border-emerald-500/20">
+          <span className="text-xs font-semibold text-emerald-400 px-3 py-1.5 rounded bg-emerald-500/18 border border-emerald-500/32">
             Selesai
           </span>
         )}

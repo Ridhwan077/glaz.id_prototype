@@ -210,7 +210,7 @@ export default function Dashboard() {
             <span className="text-3xl font-heading font-bold text-text-primary">
               {summary?.followUpCount ?? 2}
             </span>
-            <span className="px-2 py-0.5 rounded text-[11px] font-label font-medium bg-warning/15 text-warning border border-warning/30">
+            <span className="px-2 py-0.5 rounded text-[11px] font-label font-medium bg-warning/24 text-warning border border-warning/45">
               Perhatian
             </span>
           </div>
@@ -360,7 +360,7 @@ export default function Dashboard() {
                   Pemasukan Hari Ini
                 </span>
                 <span className="text-xl font-heading font-bold text-emerald-400">
-                  {formatRupiah(financeSummary?.incomeToday ?? 18500000)}
+                  {formatRupiah(financeSummary?.incomeToday ?? 0)}
                 </span>
               </div>
 
@@ -369,7 +369,7 @@ export default function Dashboard() {
                   Pengeluaran Hari Ini
                 </span>
                 <span className="text-xl font-heading font-bold text-text-primary">
-                  {formatRupiah(financeSummary?.expenseToday ?? 1250000)}
+                  {formatRupiah(financeSummary?.expenseToday ?? 0)}
                 </span>
               </div>
             </div>

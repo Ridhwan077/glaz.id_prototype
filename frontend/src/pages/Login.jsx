@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
-import { Shield, Lock, User, ArrowRight, Loader2 } from 'lucide-react';
+import { Lock, User, ArrowRight, Loader2 } from 'lucide-react';
+import GlazLogo from '../components/ui/GlazLogo';
 import ThemeToggle from '../components/ui/ThemeToggle';
 
 export default function Login() {
@@ -48,14 +49,7 @@ export default function Login() {
       <div className="w-full max-w-md z-10">
         {/* Brand */}
         <div className="mb-8">
-          <div className="flex items-center gap-2.5 mb-3">
-            <div className="inline-flex items-center justify-center w-10 h-10 rounded-md bg-text-primary text-page-bg">
-              <Shield className="w-5 h-5" />
-            </div>
-            <h1 className="text-3xl font-heading font-semibold tracking-tight text-text-primary leading-none">
-              GLAZ<span className="text-primary">.ID</span>
-            </h1>
-          </div>
+          <GlazLogo size={52} className="mb-3" />
           <p className="text-xs font-label text-text-muted">
             Sistem operasional studio autodetailing
           </p>
@@ -71,7 +65,7 @@ export default function Login() {
           </p>
 
           {error && (
-            <div className="mb-4 p-3 rounded-lg bg-danger/10 border border-danger/30 text-xs text-danger">
+            <div className="mb-4 p-3 rounded-lg bg-danger/18 border border-danger/45 text-xs text-danger">
               {error}
             </div>
           )}

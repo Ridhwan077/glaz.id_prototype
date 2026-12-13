@@ -13,14 +13,28 @@ import {
   Calendar,
   AlertCircle,
 } from 'lucide-react';
-import { staffAPI } from '../services/api';
+import { staffAPI, appSettingAPI } from '../services/api';
 import Modal from '../components/ui/Modal';
 import Button from '../components/ui/Button';
 import { useToast } from '../components/ui/Toast';
+import { numberSetting } from '../utils/bookingHelpers';
+
+/**
+ * Normalize a stored commission rate into a percentage for display/editing.
+ * The backend stores either a fraction (0.05 = 5%) or a percentage (5 = 5%).
+ * Returns '' when the value is empty (meaning "inherit the global default").
+ */
+const toCommissionPercent = (value) => {
+  if (value === null || value === undefined || value === '') return '';
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '';
+  return String(n > 1 ? n : n * 100);
+};
 
 export default function StaffManagement() {
   const [staffList, setStaffList] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [globalCommissionPct, setGlobalCommissionPct] = useState(5);
 
   // Modal Create/Edit Staff
   const [modalOpen, setModalOpen] = useState(false);
@@ -34,7 +48,7 @@ export default function StaffManagement() {
     phone: '',
     address: '',
     position: 'Detailer',
-    commissionRate: 5.0,
+    commissionRate: '',
     isActive: true,
   });
 
@@ -42,8 +56,18 @@ export default function StaffManagement() {
 
   const fetchStaff = async () => {
     try {
-      const res = await staffAPI.getAll();
-      setStaffList(res.data || []);
+      const [staffRes, settingsRes] = await Promise.all([
+        staffAPI.getAll(),
+        appSettingAPI.getAll().catch(() => ({ data: [] })),
+      ]);
+      setStaffList(staffRes.data || []);
+
+      // Global default commission used when a staff member has no custom rate.
+      const settingsMap = Object.fromEntries(
+        (settingsRes.data || []).map((s) => [s.settingKey, s.settingValue])
+      );
+      const raw = numberSetting(settingsMap, 'commission_rate', 0.05);
+      setGlobalCommissionPct(raw > 1 ? raw : raw * 100);
     } catch (err) {
       showToast('Gagal memuat data staf', 'error');
     } finally {
@@ -64,7 +88,7 @@ export default function StaffManagement() {
       phone: '',
       address: '',
       position: 'Detailer',
-      commissionRate: 5.0,
+      commissionRate: '',
       isActive: true,
     });
     setModalOpen(true);
@@ -79,7 +103,7 @@ export default function StaffManagement() {
       phone: s.phone || '',
       address: s.address || '',
       position: s.position || 'Detailer',
-      commissionRate: s.commissionRate || 5.0,
+      commissionRate: toCommissionPercent(s.commissionRate),
       isActive: s.isActive,
     });
     setModalOpen(true);
@@ -88,12 +112,22 @@ export default function StaffManagement() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
+
+    // Blank commission => null => backend falls back to the global default rate.
+    const payload = {
+      ...staffForm,
+      commissionRate:
+        staffForm.commissionRate === '' || staffForm.commissionRate === null
+          ? null
+          : parseFloat(staffForm.commissionRate),
+    };
+
     try {
       if (editingStaff) {
-        await staffAPI.update(editingStaff.id, staffForm);
+        await staffAPI.update(editingStaff.id, payload);
         showToast('Data staf berhasil diperbarui', 'success');
       } else {
-        await staffAPI.create(staffForm);
+        await staffAPI.create(payload);
         showToast('Staf baru berhasil didaftarkan', 'success');
       }
       setModalOpen(false);
@@ -114,7 +148,8 @@ export default function StaffManagement() {
             Manajemen Tim Teknisi & Staf Studio
           </h1>
           <p className="text-xs text-text-muted mt-0.5">
-            Kelola data staf detailer, rate komisi standar (5%), dan riwayat alokasi pekerjaan
+            Kelola data staf detailer, rate komisi default ({globalCommissionPct}%) yang bisa
+            dikustom per staf, dan riwayat alokasi pekerjaan
           </p>
         </div>
 
@@ -132,11 +167,11 @@ export default function StaffManagement() {
         {staffList.map((s) => (
           <div
             key={s.id}
-            className="p-5 rounded-xl bg-card-bg border border-border/80 flex flex-col justify-between hover:border-emerald-500/40 transition-colors shadow-sm"
+            className="p-5 rounded-xl bg-card-bg border border-border/80 flex flex-col justify-between hover:border-emerald-500/55 transition-colors shadow-sm"
           >
             <div>
               <div className="flex items-start justify-between mb-3">
-                <div className="w-10 h-10 rounded-full bg-primary/30 border border-primary/50 flex items-center justify-center text-sm font-heading font-bold text-secondary">
+                <div className="w-10 h-10 rounded-full bg-primary/36 border border-primary/50 flex items-center justify-center text-sm font-heading font-bold text-secondary">
                   {s.fullName
                     .split(' ')
                     .map((n) => n[0])
@@ -165,7 +200,11 @@ export default function StaffManagement() {
                 </div>
                 <div className="flex items-center gap-2">
                   <Percent className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Komisi: {s.commissionRate}% per Revenue</span>
+                  <span>
+                    {toCommissionPercent(s.commissionRate) === ''
+                      ? `Komisi: ${globalCommissionPct}% (default)`
+                      : `Komisi: ${toCommissionPercent(s.commissionRate)}% (custom)`}
+                  </span>
                 </div>
               </div>
             </div>
@@ -246,15 +285,21 @@ export default function StaffManagement() {
             </div>
             <div>
               <label className="block text-xs font-label font-medium text-text-secondary mb-1">
-                Komisi (%)
+                Komisi Teknisi (%)
               </label>
               <input
                 type="number"
+                min="0"
                 step="0.5"
                 value={staffForm.commissionRate}
-                onChange={(e) => setStaffForm({ ...staffForm, commissionRate: parseFloat(e.target.value) || 0 })}
+                onChange={(e) => setStaffForm({ ...staffForm, commissionRate: e.target.value })}
+                placeholder={`Default ${globalCommissionPct}%`}
                 className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary font-mono focus:outline-none focus:border-primary"
               />
+              <p className="text-[11px] text-text-muted mt-1 leading-relaxed">
+                Kosongkan untuk mengikuti default sistem ({globalCommissionPct}%). Isi angka lain
+                untuk komisi khusus staf ini.
+              </p>
             </div>
           </div>
 

@@ -106,3 +106,34 @@ export const dashboardAPI = {
   getOwnerDashboard: () => api.get('/dashboard/owner'),
   getStaffDashboard: () => api.get('/dashboard/staff'),
 };
+
+// AI Forecast API (bridges to the FastAPI model service)
+export const aiAPI = {
+  // Auto-aggregates DONE bookings into weekly history and requests a prediction.
+  forecastAuto: (params = { ringkasan: true }) =>
+    api.post('/ai/forecast/auto', {}, { params }),
+  forecast: (payload, params = { ringkasan: true }) =>
+    api.post('/ai/forecast', payload, { params }),
+  health: () => api.get('/ai/health'),
+  modelInfo: () => api.get('/ai/model-info'),
+  logs: () => api.get('/ai/logs'),
+};
+
+// Maintenance Reminder API
+export const reminderAPI = {
+  getAll: (status) => api.get('/reminders', { params: status ? { status } : {} }),
+  updateStatus: (id, data) => api.patch(`/reminders/${id}/status`, data),
+};
+
+// Owner-editable application settings (pay rates, commission)
+export const appSettingAPI = {
+  getAll: () => api.get('/settings'),
+  update: (key, data) => api.put(`/settings/${key}`, data),
+};
+
+// Staff attendance API
+export const attendanceAPI = {
+  getAll: (params) => api.get('/attendance', { params }),
+  checkIn: (data) => api.post('/attendance/check-in', data || {}),
+  checkOut: (data) => api.post('/attendance/check-out', data || {}),
+};

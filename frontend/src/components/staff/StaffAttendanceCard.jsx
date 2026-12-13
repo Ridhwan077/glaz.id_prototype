@@ -1,117 +1,112 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Clock,
   CheckCircle2,
   LogIn,
   LogOut,
-  MapPin,
   CalendarDays,
+  Loader2,
 } from 'lucide-react';
 import Button from '../ui/Button';
+import { attendanceAPI } from '../../services/api';
+import { useToast } from '../ui/Toast';
 import { getLocalIsoDate } from '../../utils/bookingHelpers';
 
-const STORAGE_PREFIX = 'glazid_staff_attendance_';
-
-function loadAttendanceRecords(userKey) {
-  if (!userKey) return {};
-  try {
-    const raw = localStorage.getItem(`${STORAGE_PREFIX}${userKey}`);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveAttendanceRecords(userKey, records) {
-  if (!userKey) return;
-  try {
-    localStorage.setItem(`${STORAGE_PREFIX}${userKey}`, JSON.stringify(records));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-function formatCurrentTime() {
-  return new Date().toLocaleTimeString('id-ID', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
-}
+const formatTime = (iso) => {
+  if (!iso) return '--:--';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '--:--';
+  return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false });
+};
 
 /**
- * Daily attendance (check-in / check-out) widget for Staff portal.
- * Persists per-user attendance locally until backend attendance API is connected.
+ * Daily attendance (check-in / check-out) widget for the Staff portal.
+ * Backed by the real attendance API (/api/attendance) — no local mock.
  */
 export default function StaffAttendanceCard({ user, onAttendanceChange }) {
-  const userKey = user?.id || user?.username;
+  const { showToast } = useToast();
+  const staffId = user?.staffId;
   const todayIso = getLocalIsoDate();
 
-  const [records, setRecords] = useState(() => loadAttendanceRecords(userKey));
-  const [workMode, setWorkMode] = useState(
-    () => loadAttendanceRecords(userKey)[todayIso]?.workMode || 'WORKSHOP'
-  );
+  const [records, setRecords] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  const todayRecord = records[todayIso] || null;
+  const loadAttendance = useCallback(async () => {
+    if (!staffId) return;
+    setLoading(true);
+    try {
+      const res = await attendanceAPI.getAll({ staffId });
+      setRecords(res.data || []);
+    } catch {
+      showToast('Gagal memuat data absensi', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [staffId, showToast]);
 
-  const updateTodayRecord = (nextRecord) => {
-    const updated = {
-      ...records,
-      [todayIso]: nextRecord,
-    };
-    setRecords(updated);
-    saveAttendanceRecords(userKey, updated);
-    if (onAttendanceChange) {
-      onAttendanceChange(nextRecord);
+  useEffect(() => {
+    loadAttendance();
+  }, [loadAttendance]);
+
+  const todayRecord = records.find((r) => r.attendanceDate === todayIso) || null;
+  const isCheckedIn = Boolean(todayRecord?.checkInAt);
+  const isCheckedOut = Boolean(todayRecord?.checkOutAt);
+
+  const handleCheckIn = async () => {
+    setBusy(true);
+    try {
+      const res = await attendanceAPI.checkIn(staffId ? { staffId } : {});
+      showToast('Absen masuk tercatat', 'success');
+      await loadAttendance();
+      onAttendanceChange?.(res.data);
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Gagal melakukan absen masuk', 'error');
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleCheckIn = () => {
-    const nowTime = formatCurrentTime();
-    updateTodayRecord({
-      date: todayIso,
-      checkIn: nowTime,
-      checkOut: null,
-      workMode,
-      status: 'PRESENT',
-    });
+  const handleCheckOut = async () => {
+    setBusy(true);
+    try {
+      const res = await attendanceAPI.checkOut(staffId ? { staffId } : {});
+      showToast('Absen pulang tercatat', 'success');
+      await loadAttendance();
+      onAttendanceChange?.(res.data);
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Gagal melakukan absen pulang', 'error');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const handleCheckOut = () => {
-    if (!todayRecord) return;
-    const nowTime = formatCurrentTime();
-    updateTodayRecord({
-      ...todayRecord,
-      checkOut: nowTime,
-      status: 'COMPLETED',
-    });
-  };
-
-  const recentHistory = Object.values(records)
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+  const recentHistory = [...records]
+    .sort((a, b) => String(b.attendanceDate).localeCompare(String(a.attendanceDate)))
     .slice(0, 4);
-
-  const isCheckedIn = Boolean(todayRecord?.checkIn);
-  const isCheckedOut = Boolean(todayRecord?.checkOut);
 
   return (
     <div className="rounded-xl bg-card-bg border border-border/80 p-5 space-y-4">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-label font-bold uppercase tracking-wider text-emerald-400">
+            <span className="text-xs font-label font-bold uppercase tracking-wider text-primary">
               Absensi Harian Staf
             </span>
-            {isCheckedOut ? (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-label font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+            {loading ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-label bg-card-bg-alt text-text-muted border border-border">
+                <Loader2 className="w-3 h-3 animate-spin" /> Memuat
+              </span>
+            ) : isCheckedOut ? (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-label font-semibold bg-success/20 text-success border border-success/45">
                 Shift Selesai
               </span>
             ) : isCheckedIn ? (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-label font-semibold bg-emerald-500/12 text-emerald-400 border border-emerald-500/30">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-label font-semibold bg-primary/18 text-primary border border-primary/30">
                 Sedang Bertugas
               </span>
             ) : (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-label font-semibold bg-warning/15 text-warning border border-warning/30">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-label font-semibold bg-warning/24 text-warning border border-warning/45">
                 Belum Absen Masuk
               </span>
             )}
@@ -121,52 +116,31 @@ export default function StaffAttendanceCard({ user, onAttendanceChange }) {
             <span className="flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5 text-text-muted" />
               Masuk:{' '}
-              <strong className="font-mono text-text-primary">
-                {todayRecord?.checkIn ? `${todayRecord.checkIn} WIB` : '--:--'}
-              </strong>
+              <strong className="font-mono text-text-primary">{formatTime(todayRecord?.checkInAt)}</strong>
             </span>
             <span className="flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-text-muted" />
               Pulang:{' '}
-              <strong className="font-mono text-text-primary">
-                {todayRecord?.checkOut ? `${todayRecord.checkOut} WIB` : '--:--'}
-              </strong>
+              <strong className="font-mono text-text-primary">{formatTime(todayRecord?.checkOutAt)}</strong>
             </span>
-            {todayRecord?.workMode && (
-              <span className="flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-text-muted" />
-                {todayRecord.workMode === 'HOME_SERVICE' ? 'Tim Home Service' : 'Studio Workshop'}
-              </span>
-            )}
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           {!isCheckedIn && (
-            <>
-              <select
-                value={workMode}
-                onChange={(e) => setWorkMode(e.target.value)}
-                aria-label="Lokasi kerja hari ini"
-                className="px-3 py-1.5 rounded-lg bg-input-bg border border-input-border text-xs font-label text-text-primary focus:outline-none focus:border-primary"
-              >
-                <option value="WORKSHOP">Studio Workshop</option>
-                <option value="HOME_SERVICE">Home Service</option>
-              </select>
-              <Button variant="primary" size="sm" icon={LogIn} onClick={handleCheckIn}>
-                Absen Masuk
-              </Button>
-            </>
+            <Button variant="primary" size="sm" icon={LogIn} onClick={handleCheckIn} loading={busy}>
+              Absen Masuk
+            </Button>
           )}
 
           {isCheckedIn && !isCheckedOut && (
-            <Button variant="secondary" size="sm" icon={LogOut} onClick={handleCheckOut}>
+            <Button variant="secondary" size="sm" icon={LogOut} onClick={handleCheckOut} loading={busy}>
               Absen Pulang
             </Button>
           )}
 
           {isCheckedOut && (
-            <span className="text-xs font-label text-emerald-400 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+            <span className="text-xs font-label text-success px-3 py-1.5 rounded-lg bg-success/18 border border-success/32">
               Absensi hari ini lengkap
             </span>
           )}
@@ -180,15 +154,15 @@ export default function StaffAttendanceCard({ user, onAttendanceChange }) {
             <span>Riwayat terakhir:</span>
             {recentHistory.map((item) => (
               <span
-                key={item.date}
+                key={item.id ?? item.attendanceDate}
                 className="px-2 py-0.5 rounded bg-card-bg-alt border border-border text-text-secondary font-mono text-[10px]"
               >
-                {item.date}: {item.checkIn || '--'}–{item.checkOut || '...'}
+                {item.attendanceDate}: {formatTime(item.checkInAt)}–{item.checkOutAt ? formatTime(item.checkOutAt) : '…'}
               </span>
             ))}
           </div>
           <span className="text-[10px] text-text-muted italic">
-            Tersimpan lokal di perangkat (menunggu sinkronisasi API absensi)
+            Tersinkronisasi dengan database absensi
           </span>
         </div>
       )}

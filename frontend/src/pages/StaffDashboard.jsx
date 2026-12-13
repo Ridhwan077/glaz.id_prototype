@@ -155,7 +155,7 @@ export default function StaffDashboard() {
               {pendingTasksToday} belum selesai • {inProgressCount} sedang dikerjakan
             </span>
           </div>
-          <div className="p-3 rounded-xl bg-emerald-500/12 text-emerald-400">
+          <div className="p-3 rounded-xl bg-emerald-500/20 text-emerald-400">
             <Wrench className="w-6 h-6" />
           </div>
         </div>
@@ -172,7 +172,7 @@ export default function StaffDashboard() {
               Siap inspeksi akhir & serah terima
             </span>
           </div>
-          <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-400">
+          <div className="p-3 rounded-xl bg-emerald-500/18 text-emerald-400">
             <CheckCircle className="w-6 h-6" />
           </div>
         </div>
@@ -189,7 +189,7 @@ export default function StaffDashboard() {
               {rescheduledCount} perubahan jadwal • {reminderSoonCount} mulai ≤30 mnt
             </span>
           </div>
-          <div className="p-3 rounded-xl bg-warning/10 text-warning border border-warning/20">
+          <div className="p-3 rounded-xl bg-warning/18 text-warning border border-warning/32">
             <BellRing className="w-6 h-6" />
           </div>
         </div>
