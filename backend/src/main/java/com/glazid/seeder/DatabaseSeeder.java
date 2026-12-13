@@ -5,11 +5,16 @@ import com.glazid.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -28,391 +33,428 @@ public class DatabaseSeeder implements CommandLineRunner {
     private final BookingRepository bookingRepository;
     private final BookingStaffRepository bookingStaffRepository;
     private final CashTransactionRepository cashTransactionRepository;
+    private final AppSettingRepository appSettingRepository;
+    private final MaintenanceReminderRepository maintenanceReminderRepository;
+    private final StaffAttendanceRepository staffAttendanceRepository;
     private final PasswordEncoder passwordEncoder;
 
     @Override
     @Transactional
     public void run(String... args) {
-        log.info("Checking GLAZ.ID database seeding status...");
+        log.info("Checking GLAZ.ID v2 database seeding status...");
 
-        // Ensure owner and staff passwords are valid BCrypt hashes
-        userRepository.findByUsername("owner").ifPresent(u -> {
-            u.setPassword(passwordEncoder.encode("admin123"));
-            userRepository.save(u);
-        });
-        userRepository.findAll().stream().filter(u -> u.getRole() == User.Role.STAFF).forEach(u -> {
-            u.setPassword(passwordEncoder.encode("staff123"));
-            userRepository.save(u);
-        });
+        // 1. Seed default users & staff (passwords hashed with BCryptPasswordEncoder)
+        User owner = ensureUser("owner", "admin123", "Mas Arap & Mas Andre", User.Role.OWNER);
+        Staff s1 = ensureStaff("ahmad.rizky", "staff123", "Ahmad Rizky", "08123456001", "Jakarta Selatan", "Lead Detailer");
+        Staff s2 = ensureStaff("bayu.pratama", "staff123", "Bayu Pratama", "08123456002", "Depok", "Detailer");
+        Staff s3 = ensureStaff("dimas.mobile", "staff123", "Dimas (Mobile)", "08123456003", "Bekasi", "Detailer Mobile");
+        Staff s4 = ensureStaff("dwi.santoso", "staff123", "Dwi Santoso", "08123456004", "Jakarta Timur", "Detailer");
 
-        // Ensure Service Packages exist
-        ensureAdditionalPackages();
+        // 2. Seed owner-editable app settings
+        ensureSetting("base_pay_per_technician", "50000", "Upah dasar tetap (Rp) per teknisi untuk setiap pekerjaan selesai");
+        ensureSetting("travel_rate_per_km", "7000", "Tarif uang jalan (Rp) per km di atas radius gratis");
+        ensureSetting("free_km", "10", "Radius gratis biaya perjalanan Home Service (km)");
+        ensureSetting("commission_rate", "0.05", "Persentase komisi per teknisi dari service_price (0.05 = 5%)");
 
-        // Check if bookings exist for today
-        LocalDate today = LocalDate.now();
-        if (bookingRepository.countByBookingDate(today) == 0) {
-            log.info("Seeding realistic studio bookings matching design reference for today: {}", today);
-            seedLiveStudioData(today);
+        // 3. Seed 8 real GLAZ.ID categories + packages + prices
+        ServiceCategory coatingCat = ensureCategory("Coating & Full Packages", "Paket coating dan perlindungan penuh kendaraan", false);
+        ensureCategory("Promo Coating / Package", "Paket promo coating dan bundling layanan", false);
+        ServiceCategory maintCat = ensureCategory("Maintenance Wash", "Layanan perawatan berkala pasca-coating / PPF", true);
+        ServiceCategory ppfCat = ensureCategory("PPF (Paint Protection Film)", "Pemasangan Paint Protection Film", false);
+        ensureCategory("Wrapping / Two-Tone", "Layanan wrapping bodi dan two-tone", false);
+        ServiceCategory windowCat = ensureCategory("Window Film / Tint", "Pemasangan kaca film dan pelindung panas", false);
+        ServiceCategory detailingCat = ensureCategory("Detailing & Polish", "Layanan detailing interior, eksterior, dan poles", false);
+        ServiceCategory warrantyCat = ensureCategory("Warranty / Repair Visit", "Kunjungan klaim garansi atau perbaikan (bisa FOC / Rp 0)", false);
+
+        ServicePackage pkgEssential = ensurePackage(coatingCat, "Coating Essential",
+                "Paket coating dasar dengan perlindungan 1-2 tahun", "Fireball Wizard",
+                "1-2 Tahun", "Garansi coating 1-2 tahun", 180, 6.0,
+                2000000, 2300000, 2600000, 3000000);
+        ServicePackage pkgPlus = ensurePackage(coatingCat, "Coating Plus",
+                "Paket coating menengah dengan perlindungan 3 tahun", "Fireball FX88",
+                "3 Tahun", "Garansi coating 3 tahun", 180, 8.0,
+                3000000, 3300000, 3600000, 4000000);
+        ServicePackage pkgPpf = ensurePackage(ppfCat, "Full Body PPF Platinum",
+                "Perlindungan cat maksimal dengan self-healing technology", "XPEL Ultimate Plus",
+                "5 Tahun", "Garansi 5 tahun anti-yellowing & peeling", 180, 10.0,
+                25000000, 28000000, 32000000, 38000000);
+        ServicePackage pkgDetailing = ensurePackage(detailingCat, "Interior & Exterior Detailing",
+                "Detailing menyeluruh kabin, ruang mesin, dan poles bodi", "Koch-Chemie",
+                "1 Bulan", "Garansi kebersihan & kilap", null, 4.0,
+                1000000, 1200000, 1400000, 1700000);
+        ServicePackage pkgWindow = ensurePackage(windowCat, "Full Kaca Film Termal",
+                "Pemasangan kaca film tolak panas UV400", "3M Crystalline",
+                "5 Tahun", "Garansi anti-gelembung & pudar", null, 3.0,
+                5500000, 6500000, 7500000, 8500000);
+        ServicePackage pkgMaint = ensurePackage(maintCat, "Maintenance Wash & Topper",
+                "Cuci perawatan berkala dan reload hydrophobic coating", "Fireball Pirouette",
+                "6 Bulan", "Menjaga efek daun talas coating", null, 2.5,
+                500000, 600000, 750000, 900000);
+        ServicePackage pkgWarranty = ensurePackage(warrantyCat, "Warranty / Repair Visit",
+                "Kunjungan garansi atau perbaikan ringan (FOC)", "Fireball Maintenance",
+                "Sesuai Garansi", "Gratis dalam masa garansi", null, 2.0,
+                0, 0, 0, 0);
+
+        // 4. Seed unique customers & vehicles (phone is UNIQUE)
+        Customer c1 = ensureCustomer("Bpk. Hendra Wijaya", "0811-9288-7712", "Pondok Indah Bukit Hijau, Jakarta Selatan", "Jakarta Selatan", "Pelanggan VIP");
+        Customer c2 = ensureCustomer("Ibu Cindy Natalia", "0812-4411-9921", "Permata Hijau, Jakarta Barat", "Jakarta Barat", null);
+        Customer c3 = ensureCustomer("Bpk. Ronald Surya", "0817-6789-2234", "Pondok Indah Blok TC-12, Jakarta Selatan", "Jakarta Selatan", null);
+        Customer c4 = ensureCustomer("dr. Farhan", "0813-8690-3311", "Kebayoran Baru, Jakarta Selatan", "Jakarta Selatan", null);
+        Customer c5 = ensureCustomer("Kevin Pratama", "0819-3321-4455", "Senopati, Jakarta Selatan", "Jakarta Selatan", null);
+        Customer c6 = ensureCustomer("Bpk. Adrian", "0812-9988-1122", "BSD City, Tangerang Selatan", "Tangerang Selatan", null);
+        Customer c7 = ensureCustomer("Ibu Maya", "0813-1122-3344", "Bintaro Jaya, Tangerang Selatan", "Tangerang Selatan", null);
+        Customer c8 = ensureCustomer("Bpk. Taufik", "0818-4455-6677", "Kemang Pratama, Bekasi", "Bekasi", null);
+
+        Vehicle v1 = ensureVehicle(c1, "Porsche", "Macan GTS", Vehicle.VehicleSize.M, "B 1888 GLA", "Chalk Grey");
+        Vehicle v2 = ensureVehicle(c2, "Toyota", "Alphard", Vehicle.VehicleSize.XL, "B 2344 RZ", "Pearl White");
+        Vehicle v3 = ensureVehicle(c3, "BMW", "M3 Competition", Vehicle.VehicleSize.M, "B 777 MR", "Isle of Man Green");
+        Vehicle v4 = ensureVehicle(c4, "Hyundai", "Ioniq 5", Vehicle.VehicleSize.L, "B 1809 EL", "Gravity Gold Matte");
+        Vehicle v5 = ensureVehicle(c5, "BYD", "Atto 1", Vehicle.VehicleSize.S, "B 4312 EV", "Surf Blue");
+        Vehicle v6 = ensureVehicle(c6, "Jaecoo", "J5 EV", Vehicle.VehicleSize.M, "B 2910 JCO", "Lunar Silver");
+        Vehicle v7 = ensureVehicle(c7, "Honda", "CR-V", Vehicle.VehicleSize.L, "B 1099 JKL", "Crystal Black");
+        Vehicle v8 = ensureVehicle(c8, "Mini", "Cooper S", Vehicle.VehicleSize.S, "B 9898 MNI", "Chili Red");
+
+        // 5. Seed historical DONE bookings from classpath:seed/demo_riwayat_mingguan.csv
+        if (bookingRepository.count() == 0) {
+            List<Customer> customers = List.of(c1, c2, c3, c4, c5, c6, c7, c8);
+            List<Vehicle> vehicles = List.of(v1, v2, v3, v4, v5, v6, v7, v8);
+            List<Staff> staffPool = List.of(s1, s2, s3, s4);
+            List<ServicePackage> mainPackages = List.of(pkgEssential, pkgPlus, pkgDetailing, pkgWindow);
+
+            int seededCount = seedFromDemoCsv(owner, customers, vehicles, staffPool, mainPackages, pkgMaint, pkgWarranty);
+            log.info("Seeded {} historical DONE bookings from demo_riwayat_mingguan.csv", seededCount);
+
+            // 6. Seed today's live studio bookings (not DONE so they don't alter historical forecast weeks)
+            LocalDate today = LocalDate.now();
+            seedTodayBooking(c1, v1, pkgPpf, today, LocalTime.of(8, 30), Booking.BookingLocation.WORKSHOP, null,
+                    Booking.BookingStatus.IN_PROGRESS, "Garansi 5 Tahun", List.of(s1, s2));
+            seedTodayBooking(c2, v2, pkgPlus, today, LocalTime.of(10, 0), Booking.BookingLocation.HOME_SERVICE, 15.0,
+                    Booking.BookingStatus.IN_PROGRESS, "Home Service Permata Hijau", List.of(s3));
+            seedTodayBooking(c6, v6, pkgEssential, today, LocalTime.of(13, 0), Booking.BookingLocation.HOME_SERVICE, 18.0,
+                    Booking.BookingStatus.SCHEDULED, "Jaecoo J5 EV baru keluar dealer", List.of(s4));
+            seedTodayBooking(c5, v5, pkgMaint, today, LocalTime.of(15, 0), Booking.BookingLocation.WORKSHOP, null,
+                    Booking.BookingStatus.PENDING, "Perawatan rutin 6 bulan", List.of());
+
+            // 7. Seed today's staff attendance
+            seedAttendance(s1, today, LocalTime.of(8, 15), "Hadir tepat waktu");
+            seedAttendance(s2, today, LocalTime.of(8, 20), "Hadir tepat waktu");
+            seedAttendance(s3, today, LocalTime.of(8, 30), "Persiapan tim Home Service");
+
+            log.info("GLAZ.ID v2 dummy data seeding completed successfully.");
         } else {
-            log.info("Bookings already exist for today: {}. Skipping seed.", today);
+            log.info("Database already contains bookings. Skipping dummy booking seed.");
         }
     }
 
-    private void ensureAdditionalPackages() {
-        ServiceCategory ppfCat = categoryRepository.findByName("PPF").orElseGet(() ->
-                categoryRepository.save(ServiceCategory.builder().name("PPF").description("Paint Protection Film").isActive(true).build()));
-
-        ServiceCategory detailingCat = categoryRepository.findByName("Detailing").orElseGet(() ->
-                categoryRepository.save(ServiceCategory.builder().name("Detailing").description("Interior & Exterior Detailing").isActive(true).build()));
-
-        ServiceCategory windowCat = categoryRepository.findByName("Window Film").orElseGet(() ->
-                categoryRepository.save(ServiceCategory.builder().name("Window Film").description("Kaca Film & Heat Protection").isActive(true).build()));
-
-        ServiceCategory maintCat = categoryRepository.findByName("Maintenance").orElseGet(() ->
-                categoryRepository.save(ServiceCategory.builder().name("Maintenance").description("Perawatan Berkala").isActive(true).build()));
-
-        // PPF Platinum
-        if (packageRepository.findByName("Full Body PPF Platinum").isEmpty()) {
-            ServicePackage ppf = packageRepository.save(ServicePackage.builder()
-                    .category(ppfCat)
-                    .name("Full Body PPF Platinum")
-                    .description("Perlindungan cat maksimal dengan self-healing technology")
-                    .productName("XPEL Ultimate Plus")
-                    .warrantyDuration("5 Tahun")
-                    .warrantyDescription("Garansi 5 tahun anti-yellowing & peeling")
-                    .estimatedDurationHours(8.0)
-                    .isActive(true)
-                    .build());
-            createPricesFor(ppf, 25000000.0, 28000000.0, 32000000.0, 38000000.0);
+    private int seedFromDemoCsv(User owner, List<Customer> customers, List<Vehicle> vehicles,
+                                List<Staff> staffPool, List<ServicePackage> mainPackages,
+                                ServicePackage pkgMaint, ServicePackage pkgWarranty) {
+        int totalBookingsSeeded = 0;
+        ClassPathResource resource = new ClassPathResource("seed/demo_riwayat_mingguan.csv");
+        if (!resource.exists()) {
+            log.warn("seed/demo_riwayat_mingguan.csv tidak ditemukan di classpath!");
+            return 0;
         }
 
-        // Multi-Stage Paint Correction + Quartz 9H
-        if (packageRepository.findByName("Multi-Stage Paint Correction + Quartz 9H").isEmpty()) {
-            ServicePackage paintCorr = packageRepository.save(ServicePackage.builder()
-                    .category(categoryRepository.findByName("Coating").orElse(ppfCat))
-                    .name("Multi-Stage Paint Correction + Quartz 9H")
-                    .description("Koreksi cat multi-stage dipadukan dengan 2 lapisan ceramic quartz 9H")
-                    .productName("Fireball Quartz 9H")
-                    .warrantyDuration("2 Tahun")
-                    .warrantyDescription("Coating 2 Lapisan garansi 2 tahun")
-                    .estimatedDurationHours(5.5)
-                    .isActive(true)
-                    .build());
-            createPricesFor(paintCorr, 4000000.0, 4500000.0, 5000000.0, 5500000.0);
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8))) {
+            String header = reader.readLine(); // skip header
+            if (header == null) {
+                return 0;
+            }
+
+            String line;
+            int weekIndex = 0;
+            while ((line = reader.readLine()) != null) {
+                line = line.trim();
+                if (line.isEmpty()) continue;
+
+                String[] parts = line.split(",");
+                if (parts.length < 5) continue;
+
+                LocalDate weekStart = LocalDate.parse(parts[0].trim());
+                int bookingsCount = Integer.parseInt(parts[1].trim());
+                int maintCount = Integer.parseInt(parts[2].trim());
+                long revenueLogged = Math.round(Double.parseDouble(parts[3].trim()));
+                int pricedCount = Integer.parseInt(parts[4].trim());
+
+                // Distribute revenue_logged_idr across exactly `pricedCount` bookings
+                long basePerPriced = (pricedCount > 0) ? (revenueLogged / pricedCount) : 0L;
+                long remainder = (pricedCount > 0) ? (revenueLogged - (basePerPriced * pricedCount)) : 0L;
+
+                for (int i = 0; i < bookingsCount; i++) {
+                    LocalDate bDate = weekStart.plusDays(i % 7);
+                    LocalTime startTime = LocalTime.of(8 + (i % 8), (i % 2) * 30);
+
+                    Customer cust = customers.get((weekIndex + i) % customers.size());
+                    Vehicle veh = vehicles.get((weekIndex + i) % vehicles.size());
+                    Staff staff = staffPool.get((weekIndex + i) % staffPool.size());
+
+                    boolean isMaint = i < maintCount;
+                    boolean isPriced = i < pricedCount && revenueLogged > 0;
+                    ServicePackage pkg;
+                    if (isMaint) {
+                        pkg = pkgMaint;
+                    } else if (!isPriced) {
+                        pkg = pkgWarranty;
+                    } else {
+                        pkg = mainPackages.get((weekIndex + i) % mainPackages.size());
+                    }
+
+                    double totalPrice = 0.0;
+                    if (isPriced) {
+                        totalPrice = (double) (basePerPriced + (i == 0 ? remainder : 0L));
+                    }
+
+                    boolean isHome = (i % 4 != 0); // ~75% Home Service matching GLAZ.ID benchmark
+                    Double distanceKm = isHome ? (8.0 + ((weekIndex + i * 3) % 12)) : null;
+                    double rawTravelFee = (isHome && distanceKm > 10.0) ? (distanceKm - 10.0) * 7000.0 : 0.0;
+                    double travelFee = isPriced ? Math.min(rawTravelFee, totalPrice) : 0.0;
+                    double servicePrice = Math.max(0.0, totalPrice - travelFee);
+
+                    seedCompletedBookingFromCsv(owner, cust, veh, pkg, bDate, startTime,
+                            isHome ? Booking.BookingLocation.HOME_SERVICE : Booking.BookingLocation.WORKSHOP,
+                            distanceKm, servicePrice, travelFee, totalPrice, staff);
+                    totalBookingsSeeded++;
+                }
+
+                // Weekly studio expense for weeks with revenue
+                if (revenueLogged > 0) {
+                    cashTransactionRepository.save(CashTransaction.builder()
+                            .type(CashTransaction.TransactionType.CASH_OUT)
+                            .amount(850000.0)
+                            .category("Bahan & Kimia")
+                            .description("Restock chemical & operasional minggu " + weekStart)
+                            .transactionDate(weekStart.plusDays(3))
+                            .recordedBy(owner)
+                            .build());
+                }
+
+                weekIndex++;
+            }
+        } catch (Exception e) {
+            log.error("Gagal membaca seed/demo_riwayat_mingguan.csv: {}", e.getMessage(), e);
         }
 
-        // Interior Detailing & Sanitize
-        if (packageRepository.findByName("Interior Detailing & Sanitize").isEmpty()) {
-            ServicePackage interior = packageRepository.save(ServicePackage.builder()
-                    .category(detailingCat)
-                    .name("Interior Detailing & Sanitize")
-                    .description("Deep clean interior, steam sanitization, leather conditioning")
-                    .productName("Colourlock Leather Treatment")
-                    .warrantyDuration("3 Bulan")
-                    .warrantyDescription("Leather Protection Guard")
-                    .estimatedDurationHours(4.0)
-                    .isActive(true)
+        return totalBookingsSeeded;
+    }
+
+    private void seedCompletedBookingFromCsv(User owner, Customer cust, Vehicle veh, ServicePackage pkg,
+                                             LocalDate bookingDate, LocalTime startTime,
+                                             Booking.BookingLocation location, Double distanceKm,
+                                             double servicePrice, double travelFee, double totalPrice, Staff staff) {
+        double standardPrice = priceRepository.findByServicePackageIdAndVehicleSize(pkg.getId(), veh.getSize())
+                .map(PackagePrice::getPrice)
+                .orElse(servicePrice);
+        boolean isCustom = Math.abs(servicePrice - standardPrice) > 0.01;
+
+        Booking booking = bookingRepository.save(Booking.builder()
+                .customer(cust)
+                .vehicle(veh)
+                .servicePackage(pkg)
+                .bookingDate(bookingDate)
+                .startTime(startTime)
+                .estimatedDurationHours(pkg.getEstimatedDurationHours())
+                .location(location)
+                .homeServiceAddress(location == Booking.BookingLocation.HOME_SERVICE ? cust.getAddress() : null)
+                .serviceArea(cust.getArea())
+                .distanceKm(distanceKm)
+                .standardPrice(standardPrice)
+                .customPrice(isCustom ? servicePrice : null)
+                .servicePrice(servicePrice)
+                .travelFee(travelFee)
+                .totalPrice(totalPrice)
+                .isCustomPrice(isCustom)
+                .customPriceReason(isCustom ? "Data historis demo_riwayat_mingguan.csv" : null)
+                .status(Booking.BookingStatus.DONE)
+                .completedAt(LocalDateTime.of(bookingDate, startTime.plusHours(3)))
+                .notes("Seed historis dari demo_riwayat_mingguan.csv")
+                .build());
+
+        double basePay = 50000.0;
+        double commissionRate = 0.05;
+        double commissionAmount = servicePrice * commissionRate;
+        double totalPay = basePay + travelFee + commissionAmount;
+
+        bookingStaffRepository.save(BookingStaff.builder()
+                .booking(booking)
+                .staff(staff)
+                .basePay(basePay)
+                .travelAllowance(travelFee)
+                .commissionRate(commissionRate)
+                .commissionAmount(commissionAmount)
+                .totalPay(totalPay)
+                .build());
+
+        if (totalPrice > 0) {
+            cashTransactionRepository.save(CashTransaction.builder()
+                    .type(CashTransaction.TransactionType.CASH_IN)
+                    .booking(booking)
+                    .amount(totalPrice)
+                    .category(pkg.getCategory().getName())
+                    .description("Pelunasan " + pkg.getName() + " - " + cust.getName())
+                    .transactionDate(bookingDate)
+                    .recordedBy(owner)
                     .build());
-            createPricesFor(interior, 1200000.0, 1400000.0, 1600000.0, 1800000.0);
         }
 
-        // Ultimate Sun Protection V-Kool
-        if (packageRepository.findByName("Ultimate Sun Protection V-Kool").isEmpty()) {
-            ServicePackage vkool = packageRepository.save(ServicePackage.builder()
-                    .category(windowCat)
-                    .name("Ultimate Sun Protection V-Kool")
-                    .description("Pemasangan kaca film tolak panas tinggi V-Kool VK Series")
-                    .productName("V-Kool VK40 / VK70")
-                    .warrantyDuration("5 Tahun")
-                    .warrantyDescription("Full Kaca Film Termal garansi 5 tahun")
-                    .estimatedDurationHours(3.0)
-                    .isActive(true)
+        if (pkg.getMaintenanceIntervalDays() != null && pkg.getMaintenanceIntervalDays() > 0) {
+            maintenanceReminderRepository.save(MaintenanceReminder.builder()
+                    .booking(booking)
+                    .customer(cust)
+                    .vehicle(veh)
+                    .dueDate(bookingDate.plusDays(pkg.getMaintenanceIntervalDays()))
+                    .status(MaintenanceReminder.ReminderStatus.PENDING)
                     .build());
-            createPricesFor(vkool, 6500000.0, 7500000.0, 8500000.0, 9500000.0);
-        }
-
-        // Maintenance Coating 6 Bulan
-        if (packageRepository.findByName("Maintenance Coating 6 Bulan").isEmpty()) {
-            ServicePackage maint = packageRepository.save(ServicePackage.builder()
-                    .category(maintCat)
-                    .name("Maintenance Coating 6 Bulan")
-                    .description("Perawatan berkala coating, de-ironizer, water-spot remover, top coat booster")
-                    .productName("Top Coat Booster")
-                    .warrantyDuration("6 Bulan")
-                    .warrantyDescription("Booster top layer coating")
-                    .estimatedDurationHours(3.5)
-                    .isActive(true)
-                    .build());
-            createPricesFor(maint, 750000.0, 900000.0, 1100000.0, 1300000.0);
         }
     }
 
-    private void createPricesFor(ServicePackage pkg, double s, double m, double l, double xl) {
-        priceRepository.save(PackagePrice.builder().servicePackage(pkg).vehicleSize(Vehicle.VehicleSize.S).price(s).build());
-        priceRepository.save(PackagePrice.builder().servicePackage(pkg).vehicleSize(Vehicle.VehicleSize.M).price(m).build());
-        priceRepository.save(PackagePrice.builder().servicePackage(pkg).vehicleSize(Vehicle.VehicleSize.L).price(l).build());
-        priceRepository.save(PackagePrice.builder().servicePackage(pkg).vehicleSize(Vehicle.VehicleSize.XL).price(xl).build());
+    private User ensureUser(String username, String rawPassword, String fullName, User.Role role) {
+        return userRepository.findByUsername(username).orElseGet(() -> userRepository.save(User.builder()
+                .username(username)
+                .password(passwordEncoder.encode(rawPassword))
+                .fullName(fullName)
+                .role(role)
+                .isActive(true)
+                .build()));
     }
 
-    private void seedLiveStudioData(LocalDate today) {
-        User owner = userRepository.findByUsername("owner").orElse(null);
+    private Staff ensureStaff(String username, String rawPassword, String fullName, String phone, String homeArea, String position) {
+        User user = ensureUser(username, rawPassword, fullName, User.Role.STAFF);
+        return staffRepository.findByUserId(user.getId()).orElseGet(() -> staffRepository.save(Staff.builder()
+                .user(user)
+                .phone(phone)
+                .homeArea(homeArea)
+                .position(position)
+                .commissionRate(null)
+                .isActive(true)
+                .build()));
+    }
 
-        // Fetch staff
-        Staff ahmad = staffRepository.findAll().stream().filter(s -> s.getUser().getFullName().contains("Ahmad")).findFirst().orElse(null);
-        Staff bayu = staffRepository.findAll().stream().filter(s -> s.getUser().getFullName().contains("Bayu")).findFirst().orElse(null);
-        Staff dimas = staffRepository.findAll().stream().filter(s -> s.getUser().getFullName().contains("Dimas")).findFirst().orElse(null);
-        Staff dwi = staffRepository.findAll().stream().filter(s -> s.getUser().getFullName().contains("Dwi")).findFirst().orElse(null);
-
-        // Fetch packages
-        ServicePackage ppfPlatinum = packageRepository.findByName("Full Body PPF Platinum").orElse(null);
-        ServicePackage paintCorr = packageRepository.findByName("Multi-Stage Paint Correction + Quartz 9H").orElse(null);
-        ServicePackage interior = packageRepository.findByName("Interior Detailing & Sanitize").orElse(null);
-        ServicePackage vkool = packageRepository.findByName("Ultimate Sun Protection V-Kool").orElse(null);
-        ServicePackage maint = packageRepository.findByName("Maintenance Coating 6 Bulan").orElse(null);
-
-        // 1. Customer: Bpk. Hendra Wijaya (Porsche Macan GTS, S/M, Full Body PPF Platinum)
-        Customer c1 = customerRepository.save(Customer.builder()
-                .name("Bpk. Hendra Wijaya")
-                .phone("0811-9288-7712")
-                .address("Pondok Indah Bukit Hijau, Jakarta Selatan")
-                .notes("Pelanggan VIP, minta penanganan ekstra hati-hati")
-                .build());
-
-        Vehicle v1 = vehicleRepository.save(Vehicle.builder()
-                .customer(c1)
-                .brand("Porsche")
-                .model("Macan GTS")
-                .size(Vehicle.VehicleSize.M)
-                .plateNumber("B 1888 GLA")
-                .color("Chalk Grey")
-                .build());
-
-        Booking b1 = bookingRepository.save(Booking.builder()
-                .customer(c1)
-                .vehicle(v1)
-                .servicePackage(ppfPlatinum)
-                .bookingDate(today)
-                .startTime(LocalTime.of(8, 30))
-                .estimatedDurationHours(8.0)
-                .location(Booking.BookingLocation.WORKSHOP)
-                .standardPrice(28000000.0)
-                .finalPrice(28000000.0)
-                .isCustomPrice(false)
-                .status(Booking.BookingStatus.IN_PROGRESS)
-                .notes("Garansi 5 Tahun")
-                .build());
-
-        if (ahmad != null) {
-            bookingStaffRepository.save(BookingStaff.builder().booking(b1).staff(ahmad).build());
+    private void ensureSetting(String key, String value, String description) {
+        if (appSettingRepository.findBySettingKey(key).isEmpty()) {
+            appSettingRepository.save(AppSetting.builder()
+                    .settingKey(key)
+                    .settingValue(value)
+                    .description(description)
+                    .build());
         }
+    }
 
-        // 2. Customer: Ibu Cindy Natalia (Toyota Alphard, L/XL, Multi-Stage Paint Correction + Quartz 9H)
-        Customer c2 = customerRepository.save(Customer.builder()
-                .name("Ibu Cindy Natalia")
-                .phone("0812-4411-9921")
-                .address("Permata Hijau, Jakarta Barat")
+    private ServiceCategory ensureCategory(String name, String description, boolean isMaintenance) {
+        return categoryRepository.findByName(name).orElseGet(() -> categoryRepository.save(ServiceCategory.builder()
+                .name(name)
+                .description(description)
+                .isMaintenance(isMaintenance)
+                .isActive(true)
+                .build()));
+    }
+
+    private ServicePackage ensurePackage(ServiceCategory category, String name, String description,
+                                         String productName, String warrantyDuration, String warrantyDesc,
+                                         Integer maintenanceDays, double estHours,
+                                         double priceS, double priceM, double priceL, double priceXL) {
+        return packageRepository.findByName(name).orElseGet(() -> {
+            ServicePackage pkg = packageRepository.save(ServicePackage.builder()
+                    .category(category)
+                    .name(name)
+                    .description(description)
+                    .productName(productName)
+                    .warrantyDuration(warrantyDuration)
+                    .warrantyDescription(warrantyDesc)
+                    .maintenanceIntervalDays(maintenanceDays)
+                    .estimatedDurationHours(estHours)
+                    .isActive(true)
+                    .build());
+            savePrice(pkg, Vehicle.VehicleSize.S, priceS);
+            savePrice(pkg, Vehicle.VehicleSize.M, priceM);
+            savePrice(pkg, Vehicle.VehicleSize.L, priceL);
+            savePrice(pkg, Vehicle.VehicleSize.XL, priceXL);
+            return pkg;
+        });
+    }
+
+    private void savePrice(ServicePackage pkg, Vehicle.VehicleSize size, double price) {
+        priceRepository.save(PackagePrice.builder()
+                .servicePackage(pkg)
+                .vehicleSize(size)
+                .price(price)
                 .build());
+    }
 
-        Vehicle v2 = vehicleRepository.save(Vehicle.builder()
-                .customer(c2)
-                .brand("Toyota")
-                .model("Alphard")
-                .size(Vehicle.VehicleSize.XL)
-                .plateNumber("B 2344 RZ")
-                .color("Pearl White")
-                .build());
+    private Customer ensureCustomer(String name, String phone, String address, String area, String notes) {
+        return customerRepository.findByPhone(phone).orElseGet(() -> customerRepository.save(Customer.builder()
+                .name(name)
+                .phone(phone)
+                .address(address)
+                .area(area)
+                .notes(notes)
+                .build()));
+    }
 
-        Booking b2 = bookingRepository.save(Booking.builder()
-                .customer(c2)
-                .vehicle(v2)
-                .servicePackage(paintCorr)
-                .bookingDate(today)
-                .startTime(LocalTime.of(10, 0))
-                .estimatedDurationHours(5.5)
-                .location(Booking.BookingLocation.WORKSHOP)
-                .standardPrice(5500000.0)
-                .finalPrice(5500000.0)
+    private Vehicle ensureVehicle(Customer customer, String brand, String model, Vehicle.VehicleSize size,
+                                  String plateNumber, String color) {
+        List<Vehicle> existing = vehicleRepository.findByCustomerId(customer.getId());
+        return existing.stream()
+                .filter(v -> plateNumber.equalsIgnoreCase(v.getPlateNumber()))
+                .findFirst()
+                .orElseGet(() -> vehicleRepository.save(Vehicle.builder()
+                        .customer(customer)
+                        .brand(brand)
+                        .model(model)
+                        .size(size)
+                        .plateNumber(plateNumber)
+                        .color(color)
+                        .build()));
+    }
+
+    private void seedTodayBooking(Customer cust, Vehicle veh, ServicePackage pkg,
+                                  LocalDate bookingDate, LocalTime startTime,
+                                  Booking.BookingLocation location, Double distanceKm,
+                                  Booking.BookingStatus status, String notes, List<Staff> staffList) {
+        double standardPrice = priceRepository.findByServicePackageIdAndVehicleSize(pkg.getId(), veh.getSize())
+                .map(PackagePrice::getPrice)
+                .orElse(2000000.0);
+        double travelFee = (location == Booking.BookingLocation.HOME_SERVICE && distanceKm != null && distanceKm > 10.0)
+                ? (distanceKm - 10.0) * 7000.0
+                : 0.0;
+
+        Booking booking = bookingRepository.save(Booking.builder()
+                .customer(cust)
+                .vehicle(veh)
+                .servicePackage(pkg)
+                .bookingDate(bookingDate)
+                .startTime(startTime)
+                .estimatedDurationHours(pkg.getEstimatedDurationHours())
+                .location(location)
+                .homeServiceAddress(location == Booking.BookingLocation.HOME_SERVICE ? cust.getAddress() : null)
+                .serviceArea(cust.getArea())
+                .distanceKm(distanceKm)
+                .standardPrice(standardPrice)
+                .servicePrice(standardPrice)
+                .travelFee(travelFee)
+                .totalPrice(standardPrice + travelFee)
                 .isCustomPrice(false)
-                .status(Booking.BookingStatus.IN_PROGRESS)
-                .notes("Coating 2 Lapisan")
+                .status(status)
+                .notes(notes)
                 .build());
 
-        if (bayu != null) {
-            bookingStaffRepository.save(BookingStaff.builder().booking(b2).staff(bayu).build());
+        for (Staff st : staffList) {
+            bookingStaffRepository.save(BookingStaff.builder()
+                    .booking(booking)
+                    .staff(st)
+                    .build());
         }
+    }
 
-        // 3. Customer: Bpk. Ronald Surya (BMW M3 Competition, M, Interior Detailing, Home Service)
-        Customer c3 = customerRepository.save(Customer.builder()
-                .name("Bpk. Ronald Surya")
-                .phone("0817-6789-2234")
-                .address("Pondok Indah Blok TC-12, Jakarta Selatan")
-                .build());
-
-        Vehicle v3 = vehicleRepository.save(Vehicle.builder()
-                .customer(c3)
-                .brand("BMW")
-                .model("M3 Competition")
-                .size(Vehicle.VehicleSize.M)
-                .plateNumber("B 777 MR")
-                .color("Isle of Man Green")
-                .build());
-
-        Booking b3 = bookingRepository.save(Booking.builder()
-                .customer(c3)
-                .vehicle(v3)
-                .servicePackage(interior)
-                .bookingDate(today)
-                .startTime(LocalTime.of(13, 0))
-                .estimatedDurationHours(4.0)
-                .location(Booking.BookingLocation.HOME_SERVICE)
-                .homeServiceAddress("Home Service Pondok Indah Blok TC-12")
-                .standardPrice(1400000.0)
-                .finalPrice(1400000.0)
-                .isCustomPrice(false)
-                .status(Booking.BookingStatus.IN_PROGRESS)
-                .notes("Leather Treatment")
-                .build());
-
-        if (dimas != null) {
-            bookingStaffRepository.save(BookingStaff.builder().booking(b3).staff(dimas).build());
+    private void seedAttendance(Staff staff, LocalDate date, LocalTime checkInTime, String note) {
+        if (staffAttendanceRepository.findByStaffIdAndAttendanceDate(staff.getId(), date).isEmpty()) {
+            staffAttendanceRepository.save(StaffAttendance.builder()
+                    .staff(staff)
+                    .attendanceDate(date)
+                    .checkInAt(LocalDateTime.of(date, checkInTime))
+                    .note(note)
+                    .build());
         }
-
-        // 4. Customer: dr. Farhan (Hyundai Ioniq 5, L, Ultimate Sun Protection V-Kool)
-        Customer c4 = customerRepository.save(Customer.builder()
-                .name("dr. Farhan")
-                .phone("0813-8690-3311")
-                .address("Kebayoran Baru, Jakarta Selatan")
-                .build());
-
-        Vehicle v4 = vehicleRepository.save(Vehicle.builder()
-                .customer(c4)
-                .brand("Hyundai")
-                .model("Ioniq 5")
-                .size(Vehicle.VehicleSize.L)
-                .plateNumber("B 1809 EL")
-                .color("Gravity Gold Matte")
-                .build());
-
-        Booking b4 = bookingRepository.save(Booking.builder()
-                .customer(c4)
-                .vehicle(v4)
-                .servicePackage(vkool)
-                .bookingDate(today)
-                .startTime(LocalTime.of(9, 0))
-                .estimatedDurationHours(3.0)
-                .location(Booking.BookingLocation.WORKSHOP)
-                .standardPrice(8500000.0)
-                .finalPrice(8500000.0)
-                .isCustomPrice(false)
-                .status(Booking.BookingStatus.IN_PROGRESS)
-                .notes("Full Kaca Film Termal")
-                .build());
-
-        if (dwi != null) {
-            bookingStaffRepository.save(BookingStaff.builder().booking(b4).staff(dwi).build());
-        }
-
-        // 5. Customer: Kevin Pratama (Mercedes-AMG C43, M, Maintenance Coating 6 Bulan - Rescheduled/Needs Attention)
-        Customer c5 = customerRepository.save(Customer.builder()
-                .name("Kevin Pratama")
-                .phone("0819-3321-4455")
-                .address("Senopati, Jakarta Selatan")
-                .build());
-
-        Vehicle v5 = vehicleRepository.save(Vehicle.builder()
-                .customer(c5)
-                .brand("Mercedes-AMG")
-                .model("C43")
-                .size(Vehicle.VehicleSize.M)
-                .plateNumber("B 43 AMG")
-                .color("Obsidian Black")
-                .build());
-
-        Booking b5 = bookingRepository.save(Booking.builder()
-                .customer(c5)
-                .vehicle(v5)
-                .servicePackage(maint)
-                .bookingDate(today)
-                .startTime(LocalTime.of(15, 0))
-                .estimatedDurationHours(3.5)
-                .location(Booking.BookingLocation.WORKSHOP)
-                .standardPrice(900000.0)
-                .finalPrice(900000.0)
-                .isCustomPrice(false)
-                .status(Booking.BookingStatus.PENDING)
-                .notes("1 unit Mercedes-AMG C43 konfirmasi penundaan pengerjaan ke besok pagi. Dikonfirmasi oleh admin via WhatsApp pelanggan • Mohon atur ulang teknisi bay besok.")
-                .build());
-        // Belum ada staf bertugas untuk b5 (matches "Belum Ada Staf" badge in screenshot)
-
-        // Add 3 completed bookings for today to match:
-        // Booking Hari Ini = 8, Sedang Dikerjakan = 4, Selesai Hari Ini = 5
-        // Done Bookings for today:
-        ServicePackage coatingPlus = packageRepository.findByName("Plus").orElse(paintCorr);
-        ServicePackage coatingEssential = packageRepository.findByName("Essential").orElse(paintCorr);
-
-        Customer c6 = customerRepository.save(Customer.builder().name("Bpk. Adrian").phone("0812-9988-1122").address("BSD").build());
-        Vehicle v6 = vehicleRepository.save(Vehicle.builder().customer(c6).brand("Mazda").model("CX-5").size(Vehicle.VehicleSize.M).plateNumber("B 2910 BCD").build());
-        Booking b6 = bookingRepository.save(Booking.builder()
-                .customer(c6).vehicle(v6).servicePackage(coatingPlus).bookingDate(today).startTime(LocalTime.of(7, 30))
-                .estimatedDurationHours(4.0).location(Booking.BookingLocation.WORKSHOP).standardPrice(3300000.0).finalPrice(3300000.0)
-                .isCustomPrice(false).status(Booking.BookingStatus.DONE).notes("Selesai tepat waktu").build());
-
-        Customer c7 = customerRepository.save(Customer.builder().name("Ibu Maya").phone("0813-1122-3344").address("Bintaro").build());
-        Vehicle v7 = vehicleRepository.save(Vehicle.builder().customer(c7).brand("Honda").model("CR-V").size(Vehicle.VehicleSize.L).plateNumber("B 1099 JKL").build());
-        Booking b7 = bookingRepository.save(Booking.builder()
-                .customer(c7).vehicle(v7).servicePackage(coatingEssential).bookingDate(today).startTime(LocalTime.of(8, 0))
-                .estimatedDurationHours(3.5).location(Booking.BookingLocation.WORKSHOP).standardPrice(2600000.0).finalPrice(2600000.0)
-                .isCustomPrice(false).status(Booking.BookingStatus.DONE).notes("Siap serah terima unit").build());
-
-        Customer c8 = customerRepository.save(Customer.builder().name("Bpk. Taufik").phone("0818-4455-6677").address("Kemang").build());
-        Vehicle v8 = vehicleRepository.save(Vehicle.builder().customer(c8).brand("Mini").model("Cooper S").size(Vehicle.VehicleSize.S).plateNumber("B 9898 MNI").build());
-        Booking b8 = bookingRepository.save(Booking.builder()
-                .customer(c8).vehicle(v8).servicePackage(interior).bookingDate(today).startTime(LocalTime.of(9, 30))
-                .estimatedDurationHours(3.0).location(Booking.BookingLocation.HOME_SERVICE).homeServiceAddress("Home Service Kemang")
-                .standardPrice(1200000.0).finalPrice(1200000.0)
-                .isCustomPrice(false).status(Booking.BookingStatus.DONE).notes("Selesai").build());
-
-        // Cash Transactions for Today:
-        // Pemasukan Hari Ini Rp 18.500.000 (Matches screenshot)
-        // Pengeluaran Hari Ini Rp 1.250.000 (Matches screenshot)
-        cashTransactionRepository.save(CashTransaction.builder()
-                .type(CashTransaction.TransactionType.CASH_IN)
-                .booking(b6)
-                .amount(11400000.0)
-                .category("Coating")
-                .description("Pelunasan Paket Ceramic Coating & Protection")
-                .transactionDate(today)
-                .recordedBy(owner)
-                .build());
-
-        cashTransactionRepository.save(CashTransaction.builder()
-                .type(CashTransaction.TransactionType.CASH_IN)
-                .booking(b7)
-                .amount(7100000.0)
-                .category("Coating")
-                .description("Pelunasan Paket Coating Essential + Detailing")
-                .transactionDate(today)
-                .recordedBy(owner)
-                .build());
-
-        cashTransactionRepository.save(CashTransaction.builder()
-                .type(CashTransaction.TransactionType.CASH_OUT)
-                .amount(850000.0)
-                .category("Bahan Baku & Chemical")
-                .description("Pembelian Microfiber Towels & Pad Polishing Restock")
-                .transactionDate(today)
-                .recordedBy(owner)
-                .build());
-
-        cashTransactionRepository.save(CashTransaction.builder()
-                .type(CashTransaction.TransactionType.CASH_OUT)
-                .amount(400000.0)
-                .category("Operasional")
-                .description("Bahan bakar & snack operasional tim detailing")
-                .transactionDate(today)
-                .recordedBy(owner)
-                .build());
-
-        log.info("Database seeding for today completed successfully!");
     }
 }

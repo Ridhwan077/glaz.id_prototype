@@ -17,6 +17,7 @@ public class CustomerDto {
     private String name;
     private String phone;
     private String address;
+    private String area;
     private String notes;
     private int vehicleCount;
     private int bookingCount;

@@ -1,0 +1,11 @@
+{
+  "model": "hgb_3_fitur",
+  "fitur": [
+    "ratio_last_week",
+    "ratio_trend_4v8",
+    "maintenance_share_4w"
+  ],
+  "target": "target_log_ratio",
+  "versi_sklearn": "1.6.1",
+  "anchor": "roll4_bookings"
+}

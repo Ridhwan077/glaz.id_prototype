@@ -62,10 +62,16 @@ public class CustomerService {
 
     @Transactional
     public CustomerDto createCustomer(CustomerRequest request) {
+        String normalizedPhone = request.getPhone().trim();
+        if (customerRepository.existsByPhone(normalizedPhone)) {
+            throw new IllegalArgumentException("Nomor telepon/WhatsApp sudah terdaftar: " + normalizedPhone);
+        }
+
         Customer customer = Customer.builder()
                 .name(request.getName())
-                .phone(request.getPhone())
+                .phone(normalizedPhone)
                 .address(request.getAddress())
+                .area(request.getArea())
                 .notes(request.getNotes())
                 .build();
 
@@ -78,9 +84,17 @@ public class CustomerService {
         Customer customer = customerRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Pelanggan tidak ditemukan dengan ID: " + id));
 
+        String normalizedPhone = request.getPhone().trim();
+        customerRepository.findByPhone(normalizedPhone).ifPresent(existing -> {
+            if (!existing.getId().equals(id)) {
+                throw new IllegalArgumentException("Nomor telepon/WhatsApp sudah digunakan pelanggan lain: " + normalizedPhone);
+            }
+        });
+
         customer.setName(request.getName());
-        customer.setPhone(request.getPhone());
+        customer.setPhone(normalizedPhone);
         customer.setAddress(request.getAddress());
+        customer.setArea(request.getArea());
         customer.setNotes(request.getNotes());
 
         Customer updated = customerRepository.save(customer);
@@ -102,6 +116,7 @@ public class CustomerService {
                 .name(c.getName())
                 .phone(c.getPhone())
                 .address(c.getAddress())
+                .area(c.getArea())
                 .notes(c.getNotes())
                 .vehicleCount(vCount)
                 .bookingCount(bCount)

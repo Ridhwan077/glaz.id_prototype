@@ -1,0 +1,158 @@
+@import "tailwindcss";
+
+/* ============================================================
+   GLAZ.ID — "Editorial Warm" design system
+   Light-first · warm paper + ink + rust accent
+   ============================================================ */
+
+@theme {
+  /* Brand accent — rust / terracotta (slightly more saturated for presence) */
+  --color-primary: #AC3F1D;
+  --color-primary-light: #C5562F;
+  --color-primary-dark: #8A3016;
+  --color-secondary: #1C1A17;
+  --color-secondary-dark: #3A332B;
+  --color-tertiary: #2A2620;
+  --color-neutral: #F3EFE6;
+
+  /* Semantic — vivid but not harsh */
+  --color-success: #2E8B57;
+  --color-success-dark: #256F45;
+  --color-warning: #B06E08;
+  --color-warning-dark: #8C5606;
+  --color-danger: #C1332A;
+  --color-danger-dark: #9B2820;
+  --color-info: #2C6BA8;
+
+  /* Legacy emerald scale remapped to a clearer green so old utilities stay vivid */
+  --color-emerald-300: #45A872;
+  --color-emerald-400: #2E8B57;
+  --color-emerald-500: #227A48;
+
+  /* Surfaces — soft warm paper (whites are warmed off-white, never glaring) */
+  --color-page-bg: #F0EADD;
+  --color-sidebar-bg: #E8E0CE;
+  --color-card-bg: #F8F2E8;
+  --color-card-bg-alt: #ECE4D4;
+  --color-table-header: #E8E0CE;
+  --color-table-row-hover: #F3EDDF;
+  --color-input-bg: #FBF7EE;
+  --color-input-border: #CCC1AA;
+  --color-border: #D5C9B3;
+  --color-border-light: #BDB299;
+
+  /* Text — warm ink (stronger contrast for long sessions) */
+  --color-text-primary: #1A1814;
+  --color-text-secondary: #463F35;
+  --color-text-muted: #6B6453;
+  --color-text-accent: #AC3F1D;
+
+  /* Notices */
+  --color-notice-warning-bg: #FBF1DD;
+  --color-notice-warning-border: #E8C98A;
+  --color-notice-warning-text: #7A4E12;
+  --color-notice-badge-bg: #F4EAD6;
+  --color-notice-badge-text: #8A5A16;
+  --color-notice-badge-border: #E2CB9E;
+  --color-highlight-bg: #F6EEE1;
+  --color-highlight-border: #E3BFA8;
+
+  /* Typography — formal, comfortable sans (Plus Jakarta Sans) + mono for data */
+  --font-heading: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-label: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  /* Crisper, tighter radii */
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-2xl: 10px;
+  --radius-3xl: 14px;
+}
+
+/* Dark mode — warm ink paper (no green, no glow) */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-primary: #D66A3F;
+  --color-primary-light: #E5845C;
+  --color-primary-dark: #B4502A;
+  --color-secondary: #F1ECE1;
+  --color-secondary-dark: #D6CDBA;
+  --color-tertiary: #F1ECE1;
+  --color-neutral: #171512;
+
+  --color-success: #4FB56F;
+  --color-success-dark: #3E9A5C;
+  --color-warning: #E0A63A;
+  --color-warning-dark: #C08824;
+  --color-danger: #E85C4A;
+  --color-danger-dark: #CC4636;
+  --color-info: #5E9ED8;
+
+  --color-emerald-300: #7FCC97;
+  --color-emerald-400: #55B877;
+  --color-emerald-500: #45A566;
+
+  --color-page-bg: #171512;
+  --color-sidebar-bg: #1C1A15;
+  --color-card-bg: #221F1A;
+  --color-card-bg-alt: #1C1A15;
+  --color-table-header: #221F1A;
+  --color-table-row-hover: #26231D;
+  --color-input-bg: #1C1A15;
+  --color-input-border: #38342B;
+  --color-border: #2C2921;
+  --color-border-light: #3E3A30;
+
+  --color-text-primary: #F1ECE1;
+  --color-text-secondary: #A9A192;
+  --color-text-muted: #766F60;
+  --color-text-accent: #DA7E58;
+
+  --color-notice-warning-bg: #241F14;
+  --color-notice-warning-border: #5A4522;
+  --color-notice-warning-text: #EAC88A;
+  --color-notice-badge-bg: #33291A;
+  --color-notice-badge-text: #DDAE5C;
+  --color-notice-badge-border: #5A4522;
+  --color-highlight-bg: #241C15;
+  --color-highlight-border: #5A3A28;
+}
+
+/* Base styles */
+body {
+  @apply bg-page-bg text-text-primary font-body antialiased transition-colors duration-200;
+  margin: 0;
+  min-height: 100vh;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading);
+  letter-spacing: -0.01em;
+}
+
+/* Brand logo — bundled as a white glyph; invert to dark ink on the light theme */
+.glaz-logo {
+  filter: none;
+}
+:root[data-theme="light"] .glaz-logo {
+  filter: invert(1);
+}
+
+/* Restrained scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-border-light);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-muted);
+}

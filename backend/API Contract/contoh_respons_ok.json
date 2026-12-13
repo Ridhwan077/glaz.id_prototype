@@ -1,0 +1,56 @@
+{
+  "status": "ok",
+  "horizon": {
+    "awal": "2026-12-07",
+    "akhir": "2027-01-03"
+  },
+  "level_dasar_rp": 60000000,
+  "perkiraan_tengah_rp": 60000000,
+  "rentang": {
+    "tingkat": 0.8,
+    "bawah_rp": 32900000,
+    "atas_rp": 101200000
+  },
+  "tingkat_keyakinan": "rendah",
+  "catatan_libur": {
+    "minggu_libur_di_horizon": 2,
+    "hari_libur": [
+      {
+        "tanggal": "2026-12-25",
+        "nama": "Natal",
+        "jenis": "nasional"
+      },
+      {
+        "tanggal": "2027-01-01",
+        "nama": "Tahun Baru",
+        "jenis": "nasional"
+      }
+    ],
+    "efek_perkiraan_total_pct": [
+      -8.0,
+      -6.6
+    ],
+    "dipakai_mengubah_angka": false
+  },
+  "kualitas_data": {
+    "minggu_riwayat": 12,
+    "minggu_dipakai": 8,
+    "minggu_harga_kosong": 0,
+    "minggu_sepi": 0,
+    "order_per_minggu_rata2": 8.0,
+    "lolos_penjaga": true
+  },
+  "peringatan": [
+    {
+      "kode": "PARAMETER_DARI_SIMULASI",
+      "tingkat": "info",
+      "pesan": "Lebar rentang dihitung dari simulasi data proxy, belum dari riwayat GLAZ.ID sendiri."
+    }
+  ],
+  "metadata": {
+    "versi_kontrak": "3.0-draft",
+    "versi_model": "level-dasar-8mgg-v1",
+    "sumber_parameter": "simulasi_proxy_cincinnati",
+    "tanggal_hitung": "2026-12-07"
+  }
+}

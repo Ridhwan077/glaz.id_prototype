@@ -21,6 +21,7 @@ public class ServicePackageDto {
     private String warrantyDuration;
     private String warrantyDescription;
     private String maintenanceInterval;
+    private Integer maintenanceIntervalDays;
     private Double estimatedDurationHours;
     private Boolean isActive;
     private Map<String, Double> prices; // Size -> Price
