@@ -4,7 +4,9 @@ import com.glazid.entity.*;
 import com.glazid.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -19,9 +21,13 @@ import java.time.LocalTime;
 import java.util.List;
 
 @Component
+@ConditionalOnProperty(name = "app.seed.enabled", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 @Slf4j
 public class DatabaseSeeder implements CommandLineRunner {
+
+    @Value("${app.seed.demo-bookings:false}")
+    private boolean seedDemoBookings;
 
     private final UserRepository userRepository;
     private final StaffRepository staffRepository;
@@ -115,7 +121,9 @@ public class DatabaseSeeder implements CommandLineRunner {
         Vehicle v8 = ensureVehicle(c8, "Mini", "Cooper S", Vehicle.VehicleSize.S, "B 9898 MNI", "Chili Red");
 
         // 5. Seed historical DONE bookings from classpath:seed/demo_riwayat_mingguan.csv
-        if (bookingRepository.count() == 0) {
+        if (!seedDemoBookings) {
+            log.info("app.seed.demo-bookings=false. Skipping dummy booking, cash transaction, reminder, and attendance seed.");
+        } else if (bookingRepository.count() == 0) {
             List<Customer> customers = List.of(c1, c2, c3, c4, c5, c6, c7, c8);
             List<Vehicle> vehicles = List.of(v1, v2, v3, v4, v5, v6, v7, v8);
             List<Staff> staffPool = List.of(s1, s2, s3, s4);
