@@ -1,0 +1,10 @@
+dataset,model,mae,wape,n_rows
+test,naive_minggu_lalu,5.404,0.3182,406
+test,naive_rata2_4minggu,4.161,0.245,406
+test,uji_kelayakan_linear,4.271,0.2515,406
+test_toko_baru,naive_minggu_lalu,4.414,0.5267,58
+test_toko_baru,naive_rata2_4minggu,3.444,0.411,58
+test_toko_baru,uji_kelayakan_linear,3.243,0.387,58
+glaz_validation,naive_minggu_lalu,2.826,0.311,46
+glaz_validation,naive_rata2_4minggu,2.478,0.2727,46
+glaz_validation,uji_kelayakan_linear,2.459,0.2706,46
