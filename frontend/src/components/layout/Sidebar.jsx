@@ -10,8 +10,10 @@ import {
   Settings,
   LogOut,
   ChevronDown,
+  BellRing,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import GlazLogo from '../ui/GlazLogo';
 import { useState } from 'react';
 
 export default function Sidebar() {
@@ -33,6 +35,7 @@ export default function Sidebar() {
         { label: 'Layanan & Harga', path: '/services', icon: Tag },
         { label: 'Staf', path: '/staff', icon: Users2 },
         { label: 'Keuangan', path: '/finance', icon: Wallet },
+        { label: 'Reminder', path: '/reminders', icon: BellRing },
         { label: 'Pengaturan', path: '/settings', icon: Settings },
       ]
     : [
@@ -45,13 +48,8 @@ export default function Sidebar() {
   return (
     <aside className="w-64 bg-sidebar-bg border-r border-border flex flex-col h-screen sticky top-0 flex-shrink-0 select-none">
       {/* Brand Header */}
-      <div className="px-5 py-5 border-b border-border">
-        <h1 className="text-2xl font-heading font-semibold tracking-tight text-text-primary leading-none">
-          GLAZ<span className="text-primary">.ID</span>
-        </h1>
-        <p className="text-[11px] font-label text-text-muted mt-1.5">
-          Automotive Studio
-        </p>
+      <div className="px-5 py-4 border-b border-border">
+        <GlazLogo size={38} />
       </div>
 
       {/* Nav Menu */}
@@ -110,7 +108,7 @@ export default function Sidebar() {
           <div className="absolute bottom-16 left-3 right-3 bg-card-bg border border-border rounded-md shadow-lg p-1 z-30">
             <button
               onClick={handleLogout}
-              className="w-full flex items-center gap-2 px-3 py-2 text-xs text-danger hover:bg-danger/10 rounded font-label transition-colors"
+              className="w-full flex items-center gap-2 px-3 py-2 text-xs text-danger hover:bg-danger/18 rounded font-label transition-colors"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Keluar (Logout)</span>

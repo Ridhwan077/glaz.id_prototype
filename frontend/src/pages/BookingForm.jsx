@@ -14,9 +14,10 @@ import {
   Loader2,
   Check,
 } from 'lucide-react';
-import { customerAPI, vehicleAPI, serviceAPI, staffAPI, bookingAPI } from '../services/api';
+import { customerAPI, vehicleAPI, serviceAPI, staffAPI, bookingAPI, appSettingAPI } from '../services/api';
 import Button from '../components/ui/Button';
 import { useToast } from '../components/ui/Toast';
+import { numberSetting } from '../utils/bookingHelpers';
 
 export default function BookingForm() {
   const navigate = useNavigate();
@@ -25,6 +26,16 @@ export default function BookingForm() {
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+
+  // Travel fee rules from app settings (existing config endpoint)
+  const [travelConfig, setTravelConfig] = useState({
+    freeKm: 10,
+    travelRate: 7000,
+    basePay: 50000,
+    commissionRate: 0.05,
+    tripMultiplier: 1,
+  });
+  const [travelFeeManual, setTravelFeeManual] = useState(false);
 
   // Reference lists from DB
   const [customers, setCustomers] = useState([]);
@@ -61,6 +72,9 @@ export default function BookingForm() {
     estimatedDurationHours: 3.5,
     location: 'WORKSHOP',
     homeServiceAddress: '',
+    serviceArea: '',
+    distanceKm: '',
+    travelFee: '',
 
     // Pricing
     standardPrice: 0,
@@ -77,14 +91,25 @@ export default function BookingForm() {
   useEffect(() => {
     const loadData = async () => {
       try {
-        const [cRes, pRes, sRes] = await Promise.all([
+        const [cRes, pRes, sRes, setRes] = await Promise.all([
           customerAPI.getAll(),
           serviceAPI.getPackages(),
           staffAPI.getAll(),
+          appSettingAPI.getAll().catch(() => ({ data: [] })),
         ]);
         setCustomers(cRes.data || []);
         setPackages(pRes.data || []);
         setStaffList(sRes.data || []);
+
+        const settingsMap = Object.fromEntries((setRes.data || []).map((s) => [s.settingKey, s.settingValue]));
+        const rawRate = numberSetting(settingsMap, 'commission_rate', 0.05);
+        setTravelConfig({
+          freeKm: numberSetting(settingsMap, 'free_km', 10),
+          travelRate: numberSetting(settingsMap, 'travel_rate_per_km', 7000),
+          basePay: numberSetting(settingsMap, 'base_pay_per_technician', 50000),
+          commissionRate: rawRate > 1 ? rawRate / 100 : rawRate,
+          tripMultiplier: numberSetting(settingsMap, 'travel_trip_multiplier', 1),
+        });
 
         const preselectedCustomerId = location.state?.customerId;
         const preselectedVehicleId = location.state?.vehicleId;
@@ -164,6 +189,19 @@ export default function BookingForm() {
     }));
   }, [formData.packageId, formData.vehicleId, formData.newVehicleSize, isNewVehicle, packages, vehicles]);
 
+  // Auto-calculate travel fee from distance unless manually overridden
+  useEffect(() => {
+    if (formData.location !== 'HOME_SERVICE' || travelFeeManual) return;
+    const km = parseFloat(formData.distanceKm);
+    const auto =
+      Number.isFinite(km) && km > travelConfig.freeKm
+        ? Math.round((km - travelConfig.freeKm) * travelConfig.travelRate * travelConfig.tripMultiplier)
+        : 0;
+    setFormData((prev) =>
+      prev.travelFee === String(auto) ? prev : { ...prev, travelFee: String(auto) }
+    );
+  }, [formData.distanceKm, formData.location, travelConfig, travelFeeManual]);
+
   const handleCustomerChange = (cid) => {
     setFormData((prev) => ({ ...prev, customerId: cid }));
     loadVehiclesForCustomer(cid);
@@ -224,6 +262,12 @@ export default function BookingForm() {
         estimatedDurationHours: parseFloat(formData.estimatedDurationHours),
         location: formData.location,
         homeServiceAddress: formData.location === 'HOME_SERVICE' ? formData.homeServiceAddress : null,
+        serviceArea: formData.location === 'HOME_SERVICE' ? formData.serviceArea || null : null,
+        distanceKm: formData.location === 'HOME_SERVICE' ? parseFloat(formData.distanceKm) || null : null,
+        travelFee:
+          formData.location === 'HOME_SERVICE' && travelFeeManual && formData.travelFee !== ''
+            ? parseFloat(formData.travelFee) || 0
+            : null,
         customPrice: customPriceVal,
         customPriceReason: formData.isCustomPrice ? formData.customPriceReason : null,
         notes: formData.notes,
@@ -258,6 +302,40 @@ export default function BookingForm() {
   const finalCalculatedPrice = formData.isCustomPrice && formData.customPrice
     ? parseFloat(formData.customPrice)
     : formData.standardPrice;
+
+  const isHomeService = formData.location === 'HOME_SERVICE';
+  const enteredKm = parseFloat(formData.distanceKm);
+  const billableKm = Number.isFinite(enteredKm) ? Math.max(0, enteredKm - travelConfig.freeKm) : 0;
+  const travelFeeValue = isHomeService ? parseFloat(formData.travelFee) || 0 : 0;
+  const customerTotal = (finalCalculatedPrice || 0) + travelFeeValue;
+  const serviceForCommission = finalCalculatedPrice || 0;
+  const assignedCount = formData.staffIds.length;
+
+  // Each technician's own commission rate wins; blank => global default.
+  const resolveCommissionRate = (staff) => {
+    const raw = staff?.commissionRate;
+    if (raw === null || raw === undefined || raw === '') return travelConfig.commissionRate;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return travelConfig.commissionRate;
+    return n > 1 ? n / 100 : n;
+  };
+  const formatRatePct = (rate) => {
+    const p = rate * 100;
+    return Number.isInteger(p) ? `${p}` : p.toFixed(1);
+  };
+  const laborRows = formData.staffIds.map((id) => {
+    const staff = staffList.find((s) => s.id === id);
+    const rate = resolveCommissionRate(staff);
+    const commission = serviceForCommission * rate;
+    return {
+      id,
+      name: staff?.fullName || `Staf #${id}`,
+      rate,
+      commission,
+      payout: travelConfig.basePay + travelFeeValue + commission,
+    };
+  });
+  const totalLaborCost = laborRows.reduce((sum, row) => sum + row.payout, 0);
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -590,19 +668,89 @@ export default function BookingForm() {
             </div>
 
             {formData.location === 'HOME_SERVICE' && (
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-label font-medium text-text-secondary mb-1">
-                  Alamat Home Service *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formData.homeServiceAddress}
-                  onChange={(e) => setFormData({ ...formData, homeServiceAddress: e.target.value })}
-                  placeholder="Alamat lengkap lokasi garasi/rumah pelanggan"
-                  className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
-                />
-              </div>
+              <>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-label font-medium text-text-secondary mb-1">
+                    Alamat Home Service *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.homeServiceAddress}
+                    onChange={(e) => setFormData({ ...formData, homeServiceAddress: e.target.value })}
+                    placeholder="Alamat lengkap lokasi garasi/rumah pelanggan"
+                    className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-label font-medium text-text-secondary mb-1">
+                    Wilayah / Area Layanan
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.serviceArea}
+                    onChange={(e) => setFormData({ ...formData, serviceArea: e.target.value })}
+                    placeholder="Contoh: Jakarta Selatan"
+                    className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-label font-medium text-text-secondary mb-1">
+                    Jarak dari Studio (km)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={formData.distanceKm}
+                    onChange={(e) => setFormData({ ...formData, distanceKm: e.target.value })}
+                    placeholder="Contoh: 15"
+                    className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary font-mono focus:outline-none focus:border-primary"
+                  />
+                </div>
+
+                <div className="sm:col-span-2 p-3.5 rounded-lg bg-card-bg-alt border border-border/60 space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <span className="text-xs font-label font-medium text-text-secondary block">
+                        Uang Jalan Home Service (Otomatis)
+                      </span>
+                      <span className="text-[11px] text-text-muted">
+                        {travelConfig.freeKm} km pertama gratis, lalu {formatRupiah(travelConfig.travelRate)}/km
+                        {travelConfig.tripMultiplier > 1 ? ` × ${travelConfig.tripMultiplier}` : ''} — bisa
+                        disesuaikan manual
+                      </span>
+                    </div>
+                    <input
+                      type="number"
+                      value={formData.travelFee}
+                      onChange={(e) => {
+                        setTravelFeeManual(true);
+                        setFormData({ ...formData, travelFee: e.target.value });
+                      }}
+                      className="w-40 px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary font-mono text-right focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                  {Number.isFinite(enteredKm) && enteredKm > 0 && (
+                    <p className="text-[11px] text-text-muted font-mono">
+                      Perhitungan: {enteredKm} km − {travelConfig.freeKm} km gratis = {billableKm} km ×{' '}
+                      {formatRupiah(travelConfig.travelRate)}
+                      {travelConfig.tripMultiplier > 1 ? ` × ${travelConfig.tripMultiplier}` : ''} ={' '}
+                      <strong className="text-text-primary">{formatRupiah(travelFeeValue)}</strong>
+                    </p>
+                  )}
+                  {travelFeeManual && (
+                    <button
+                      type="button"
+                      onClick={() => setTravelFeeManual(false)}
+                      className="text-[11px] text-primary hover:underline cursor-pointer"
+                    >
+                      Hitung ulang otomatis dari jarak
+                    </button>
+                  )}
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -630,7 +778,7 @@ export default function BookingForm() {
                   onClick={() => handleStaffToggle(staff.id)}
                   className={`p-3 rounded-lg border cursor-pointer transition-all flex items-center justify-between ${
                     selected
-                      ? 'bg-primary/20 border-primary text-text-primary font-semibold'
+                      ? 'bg-primary/26 border-primary text-text-primary font-semibold'
                       : 'bg-card-bg-alt border-border text-text-secondary hover:border-border-light'
                   }`}
                 >
@@ -649,6 +797,41 @@ export default function BookingForm() {
               );
             })}
           </div>
+
+          {assignedCount > 0 && (
+            <div className="p-3.5 rounded-lg bg-card-bg-alt border border-border/60 space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-text-secondary">
+                  Estimasi biaya tenaga kerja ({assignedCount} teknisi)
+                </span>
+                <span className="font-mono font-semibold text-text-primary">
+                  {formatRupiah(totalLaborCost)}
+                </span>
+              </div>
+              <div className="space-y-1.5 pt-2 border-t border-border/50">
+                {laborRows.map((row) => (
+                  <div
+                    key={row.id}
+                    className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-[11px] font-mono"
+                  >
+                    <span className="text-text-secondary font-label font-medium">
+                      {row.name}{' '}
+                      <span className="text-text-muted">· komisi {formatRatePct(row.rate)}%</span>
+                    </span>
+                    <span className="text-text-muted">
+                      upah {formatRupiah(travelConfig.basePay)} + jalan{' '}
+                      {formatRupiah(travelFeeValue)} + komisi {formatRupiah(row.commission)} ={' '}
+                      <strong className="text-text-primary">{formatRupiah(row.payout)}</strong>
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[10px] text-text-muted italic">
+                Uang jalan ditanggung pelanggan sekali ({formatRupiah(travelFeeValue)}), namun tiap teknisi
+                menerimanya penuh.
+              </p>
+            </div>
+          )}
         </div>
 
         {/* SECTION 5: HARGA & PEMBAYARAN */}
@@ -710,20 +893,27 @@ export default function BookingForm() {
           </div>
 
           {/* Final Price Summary Box */}
-          <div className="p-4 rounded-lg bg-highlight-bg border border-highlight-border flex items-center justify-between">
-            <div>
-              <span className="text-xs font-label uppercase tracking-wider text-emerald-400 font-semibold block">
-                Total Harga Final Booking
+          <div className="p-4 rounded-lg bg-highlight-bg border border-highlight-border space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-text-secondary">
+                Nilai Layanan {formData.isCustomPrice ? '(Custom Price)' : '(Harga Matrix)'}
               </span>
-              <span className="text-xs text-text-secondary">
-                {formData.isCustomPrice
-                  ? `Menggunakan Harga Khusus (${formData.customPriceReason || 'Tanpa catatan'})`
-                  : 'Mengikuti Harga Standar Matrix'}
+              <span className="font-mono text-text-primary">{formatRupiah(finalCalculatedPrice || 0)}</span>
+            </div>
+            {isHomeService && (
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-text-secondary">Uang Jalan Home Service</span>
+                <span className="font-mono text-text-primary">{formatRupiah(travelFeeValue)}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between pt-2 border-t border-highlight-border">
+              <span className="text-xs font-label uppercase tracking-wider text-primary font-semibold">
+                Total Dibayar Pelanggan
+              </span>
+              <span className="text-2xl font-heading font-bold text-text-primary">
+                {formatRupiah(customerTotal)}
               </span>
             </div>
-            <span className="text-2xl font-heading font-bold text-text-primary">
-              {formatRupiah(finalCalculatedPrice)}
-            </span>
           </div>
 
           <div>

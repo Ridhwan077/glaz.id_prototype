@@ -181,13 +181,13 @@ export default function ServicesPricing() {
         {filteredPackages.map((pkg) => (
           <div
             key={pkg.id}
-            className="rounded-xl bg-card-bg border border-border/80 p-6 flex flex-col justify-between hover:border-emerald-500/40 transition-colors shadow-sm"
+            className="rounded-xl bg-card-bg border border-border/80 p-6 flex flex-col justify-between hover:border-emerald-500/55 transition-colors shadow-sm"
           >
             <div>
               {/* Header Box */}
               <div className="flex items-start justify-between gap-3 mb-3">
                 <div>
-                  <span className="text-[10px] font-label font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/12 px-2 py-0.5 rounded border border-emerald-500/30">
+                  <span className="text-[10px] font-label font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/20 px-2 py-0.5 rounded border border-emerald-500/45">
                     {pkg.categoryName}
                   </span>
                   <h3 className="text-lg font-heading font-bold text-text-primary mt-1.5">

@@ -252,7 +252,7 @@ export default function StaffSchedule() {
                 <div
                   key={dayNum}
                   className={`p-2 transition-colors hover:bg-card-bg-alt/40 ${
-                    isToday ? 'bg-primary/10' : ''
+                    isToday ? 'bg-primary/16' : ''
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
@@ -408,13 +408,13 @@ export default function StaffSchedule() {
                         </span>
                         <StatusBadge status={b.status} />
                         {hasScheduleChange(b) && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-label font-semibold bg-warning/15 text-warning border border-warning/30">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-label font-semibold bg-warning/24 text-warning border border-warning/45">
                             <AlertTriangle className="w-3 h-3" />
                             Perubahan Jadwal
                           </span>
                         )}
                         {reminderSoon && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-label font-semibold bg-info/15 text-info border border-info/30">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-label font-semibold bg-info/24 text-info border border-info/45">
                             <BellRing className="w-3 h-3" />
                             Pengingat 30 Menit
                           </span>

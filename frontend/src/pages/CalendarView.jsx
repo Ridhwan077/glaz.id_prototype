@@ -254,7 +254,7 @@ export default function CalendarView() {
                 <div
                   key={dateStr}
                   className={`min-h-[110px] p-2 flex flex-col justify-between transition-colors ${
-                    isToday ? 'bg-primary/10' : 'hover:bg-card-bg-alt/40'
+                    isToday ? 'bg-primary/16' : 'hover:bg-card-bg-alt/40'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
@@ -285,12 +285,12 @@ export default function CalendarView() {
                         }}
                         className={`px-2 py-1 rounded text-[11px] font-label font-medium truncate cursor-pointer border ${
                           b.status === 'DONE'
-                            ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-400'
+                            ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-400'
                             : b.status === 'IN_PROGRESS'
-                            ? 'bg-primary/12 border-primary/30 text-primary'
+                            ? 'bg-primary/18 border-primary/30 text-primary'
                             : b.status === 'CANCELLED'
-                            ? 'bg-danger/12 border-danger/30 text-danger'
-                            : 'bg-warning/12 border-warning/30 text-warning'
+                            ? 'bg-danger/20 border-danger/45 text-danger'
+                            : 'bg-warning/20 border-warning/45 text-warning'
                         }`}
                         title={`${b.customerName} - ${b.vehicleBrand} ${b.vehicleModel} (${b.packageName})`}
                       >
@@ -330,7 +330,7 @@ export default function CalendarView() {
                     setSelectedBooking(b);
                     setDetailModalOpen(true);
                   }}
-                  className="p-4 rounded-lg bg-card-bg-alt border border-border/80 hover:border-emerald-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer transition-all"
+                  className="p-4 rounded-lg bg-card-bg-alt border border-border/80 hover:border-emerald-500/55 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer transition-all"
                 >
                   <div className="flex items-start gap-4">
                     <div className="text-center min-w-[70px] py-1 px-2 rounded bg-card-bg border border-border font-mono">
@@ -372,7 +372,7 @@ export default function CalendarView() {
                         setRescheduleTime(b.startTime ? b.startTime.substring(0, 5) : '09:00');
                         setRescheduleModalOpen(true);
                       }}
-                      className="p-1.5 rounded bg-card-bg border border-border hover:border-warning/50 text-warning hover:bg-warning/10"
+                      className="p-1.5 rounded bg-card-bg border border-border hover:border-warning/60 text-warning hover:bg-warning/18"
                       title="Reschedule"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />

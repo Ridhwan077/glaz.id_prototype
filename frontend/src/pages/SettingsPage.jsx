@@ -1,6 +1,9 @@
-import { useState } from 'react';
-import { AlertTriangle, Lock } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { AlertTriangle, Lock, Save, Percent, Coins, Route, Gauge, Loader2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { appSettingAPI } from '../services/api';
+import Button from '../components/ui/Button';
+import { useToast } from '../components/ui/Toast';
 
 const OWNER_ASK_FURTHER_ITEMS = [
   {
@@ -68,11 +71,78 @@ const OWNER_ASK_FURTHER_ITEMS = [
   },
 ];
 
+const SETTING_META = {
+  commission_rate: { label: 'Persentase Komisi Teknisi', unit: '%', icon: Percent },
+  base_pay_per_technician: { label: 'Upah Dasar per Teknisi', unit: 'Rp', icon: Coins },
+  travel_rate_per_km: { label: 'Tarif Uang Jalan per Km', unit: 'Rp/km', icon: Route },
+  free_km: { label: 'Radius Gratis Uang Jalan', unit: 'km', icon: Gauge },
+};
+
 export default function SettingsPage() {
   const { user, isOwner } = useAuth();
+  const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState('SYSTEM');
 
-  const safeTab = !isOwner && activeTab === 'ASK_FURTHER' ? 'SYSTEM' : activeTab;
+  // Owner-editable app settings (commission, pay rates, travel)
+  const [settings, setSettings] = useState([]);
+  const [settingsForm, setSettingsForm] = useState({});
+  const [settingsLoading, setSettingsLoading] = useState(false);
+  const [settingsSaving, setSettingsSaving] = useState(false);
+
+  const loadSettings = useCallback(async () => {
+    setSettingsLoading(true);
+    try {
+      const res = await appSettingAPI.getAll();
+      const list = res.data || [];
+      setSettings(list);
+      setSettingsForm(
+        Object.fromEntries(
+          list.map((s) => {
+            if (s.settingKey === 'commission_rate') {
+              const n = parseFloat(s.settingValue);
+              return [s.settingKey, Number.isNaN(n) ? s.settingValue : String(n * 100)];
+            }
+            return [s.settingKey, s.settingValue];
+          })
+        )
+      );
+    } catch {
+      showToast('Gagal memuat konfigurasi sistem', 'error');
+    } finally {
+      setSettingsLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    if (isOwner) loadSettings();
+  }, [isOwner, loadSettings]);
+
+  const handleSaveSettings = async () => {
+    setSettingsSaving(true);
+    try {
+      await Promise.all(
+        settings.map((s) => {
+          const key = s.settingKey;
+          let value = String(settingsForm[key] ?? '').trim();
+          if (key === 'commission_rate') {
+            const num = parseFloat(value.replace(',', '.'));
+            if (!Number.isNaN(num)) value = String(num / 100);
+          }
+          if (value === String(s.settingValue)) return Promise.resolve();
+          return appSettingAPI.update(key, { settingValue: value, description: s.description });
+        })
+      );
+      showToast('Konfigurasi sistem berhasil disimpan', 'success');
+      loadSettings();
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Gagal menyimpan konfigurasi', 'error');
+    } finally {
+      setSettingsSaving(false);
+    }
+  };
+
+  const safeTab =
+    !isOwner && (activeTab === 'ASK_FURTHER' || activeTab === 'CONFIG') ? 'SYSTEM' : activeTab;
 
   return (
     <div className="space-y-6">
@@ -100,6 +170,20 @@ export default function SettingsPage() {
         >
           Profil & Akun
         </button>
+
+        {isOwner && (
+          <button
+            onClick={() => setActiveTab('CONFIG')}
+            className={`px-4 py-2 rounded-lg text-xs font-label font-semibold transition-colors cursor-pointer ${
+              safeTab === 'CONFIG'
+                ? 'bg-primary text-white shadow-sm'
+                : 'bg-card-bg-alt text-text-secondary hover:text-text-primary hover:bg-card-bg'
+            }`}
+          >
+            Konfigurasi Sistem
+          </button>
+        )}
+
         <button
           onClick={() => setActiveTab('GUIDE')}
           className={`px-4 py-2 rounded-lg text-xs font-label font-semibold transition-colors cursor-pointer ${
@@ -148,7 +232,7 @@ export default function SettingsPage() {
               </div>
               <div>
                 <span className="text-text-muted block text-[11px]">Role Sistem:</span>
-                <span className="inline-block mt-1 px-2.5 py-0.5 rounded text-[11px] font-bold bg-emerald-500/12 text-emerald-400 border border-emerald-500/30">
+                <span className="inline-block mt-1 px-2.5 py-0.5 rounded text-[11px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/45">
                   {user?.role === 'OWNER' ? 'OWNER / ADMIN' : 'STAFF STUDIO'}
                 </span>
               </div>
@@ -323,6 +407,83 @@ export default function SettingsPage() {
         </div>
       )}
 
+      {/* TAB: KONFIGURASI SISTEM (OWNER ONLY) */}
+      {isOwner && safeTab === 'CONFIG' && (
+        <div className="space-y-4 max-w-3xl">
+          <div className="p-5 rounded-xl bg-card-bg border border-border space-y-1 text-xs">
+            <h3 className="text-sm font-heading font-bold text-text-primary">
+              Parameter Komisi, Uang Jalan & Upah Teknisi
+            </h3>
+            <p className="text-text-secondary leading-relaxed">
+              Nilai ini dipakai sistem untuk menghitung upah &amp; komisi teknisi otomatis pada setiap
+              booking selesai. Sesuai permintaan owner, parameter dapat diubah kapan saja tanpa
+              mengubah kode aplikasi.
+            </p>
+          </div>
+
+          {settingsLoading ? (
+            <div className="py-12 flex items-center justify-center gap-2 text-xs text-text-muted">
+              <Loader2 className="w-4 h-4 animate-spin text-primary" /> Memuat konfigurasi…
+            </div>
+          ) : settings.length === 0 ? (
+            <div className="p-6 rounded-xl bg-card-bg border border-border text-center text-xs text-text-muted">
+              Belum ada parameter konfigurasi pada database.
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {settings.map((s) => {
+                  const meta = SETTING_META[s.settingKey] || {
+                    label: s.settingKey,
+                    unit: '',
+                    hint: '',
+                    icon: null,
+                  };
+                  const Icon = meta.icon;
+                  return (
+                    <div key={s.settingKey} className="p-5 rounded-xl bg-card-bg border border-border space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          {Icon && <Icon className="w-4 h-4 text-primary" />}
+                          <label className="text-xs font-label font-semibold text-text-primary">
+                            {meta.label}
+                          </label>
+                        </div>
+                        <span className="text-[10px] font-mono text-text-muted">{meta.unit}</span>
+                      </div>
+                      <input
+                        type="number"
+                        step="any"
+                        value={settingsForm[s.settingKey] ?? ''}
+                        onChange={(e) =>
+                          setSettingsForm((prev) => ({ ...prev, [s.settingKey]: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary font-mono focus:outline-none focus:border-primary"
+                      />
+                      <p className="text-[11px] text-text-muted leading-relaxed">
+                        {s.description || meta.hint}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex justify-end">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={Save}
+                  onClick={handleSaveSettings}
+                  loading={settingsSaving}
+                >
+                  Simpan Konfigurasi
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
       {/* TAB 3: DAFTAR ASK FURTHER (OWNER ONLY) */}
       {isOwner && safeTab === 'ASK_FURTHER' && (
         <div className="space-y-4">
@@ -361,7 +522,7 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="self-start md:self-center flex-shrink-0">
-                  <span className="px-3 py-1 rounded-full text-xs font-label font-medium bg-warning/15 text-warning border border-warning/30">
+                  <span className="px-3 py-1 rounded-full text-xs font-label font-medium bg-warning/24 text-warning border border-warning/45">
                     {item.status}
                   </span>
                 </div>

@@ -16,7 +16,7 @@ export default function ConfirmDialog({
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={title} maxWidth="max-w-md">
       <div className="flex items-start gap-3">
-        <div className={`p-2 rounded-lg ${variant === 'danger' ? 'bg-danger/20 text-danger' : 'bg-warning/20 text-warning'}`}>
+        <div className={`p-2 rounded-lg ${variant === 'danger' ? 'bg-danger/28 text-danger' : 'bg-warning/28 text-warning'}`}>
           <AlertTriangle className="w-6 h-6" />
         </div>
         <p className="text-sm text-text-secondary leading-relaxed pt-1">
