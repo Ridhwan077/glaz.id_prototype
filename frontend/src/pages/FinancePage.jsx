@@ -26,6 +26,8 @@ import BarList from '../components/charts/BarList';
 import LineAreaChart from '../components/charts/LineAreaChart';
 import DonutChart from '../components/charts/DonutChart';
 import { COLOR_INCOME, COLOR_EXPENSE, COLOR_FORECAST, CHART_COLORS } from '../components/charts/colors';
+import ExportButtons from '../components/ui/ExportButtons';
+import { exportToExcel, exportToPdf, fileStamp, tanggal, rupiah } from '../utils/exportUtils';
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const DAY_ORDER = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
@@ -146,6 +148,7 @@ export default function FinancePage() {
   const [weeklyWeeks, setWeeklyWeeks] = useState([]);
   const [weeklyLoading, setWeeklyLoading] = useState(false);
   const [weeklyLoaded, setWeeklyLoaded] = useState(false);
+  const [exportBusy, setExportBusy] = useState('');
 
   // Cash Out Modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -416,6 +419,136 @@ export default function FinancePage() {
 
   const fmtAxis = (v) => formatCompact(v);
 
+  // ---- Export helpers (plain, client-friendly Indonesian) ----
+  const busyFor = (kind) =>
+    exportBusy.startsWith(kind) ? (exportBusy.endsWith('excel') ? 'excel' : 'pdf') : '';
+
+  const runExport = async (kind, type, rows, columns, baseName, title, subtitle) => {
+    setExportBusy(`${kind}-${type}`);
+    try {
+      if (type === 'excel') {
+        await exportToExcel({ filename: baseName, sheetName: kind, columns, rows });
+      } else {
+        await exportToPdf({ filename: baseName, title, subtitle, columns, rows });
+      }
+      showToast('File laporan berhasil diunduh', 'success');
+    } catch {
+      showToast('Gagal membuat file laporan', 'error');
+    } finally {
+      setExportBusy('');
+    }
+  };
+
+  const periodLabel = `${MONTH_SHORT[month - 1]} ${year}`;
+
+  const exportSummary = (type) => {
+    const rows = [
+      { item: 'Periode Laporan', value: periodLabel },
+      { item: 'Total Pemasukan (Uang Masuk)', value: formatRupiah(report?.totalIncome) },
+      { item: 'Total Pengeluaran (Uang Keluar)', value: formatRupiah(report?.totalExpense) },
+      { item: 'Sisa Uang Kas (Net Cash Flow)', value: formatRupiah(report?.netCashFlow) },
+      { item: 'Total Komisi & Upah Teknisi', value: formatRupiah(report?.totalTechnicianPayout) },
+    ];
+    (report?.serviceBreakdown || []).forEach((s) =>
+      rows.push({ item: `Pendapatan - ${s.serviceName}`, value: `${formatRupiah(s.totalRevenue)} (${s.bookingCount} unit)` })
+    );
+    (expenseByCategory || []).forEach((c) =>
+      rows.push({ item: `Pengeluaran - ${c.label}`, value: formatRupiah(c.value) })
+    );
+    const columns = [
+      { header: 'Keterangan', key: 'item' },
+      { header: 'Nilai', key: 'value' },
+    ];
+    runExport(
+      'ringkasan',
+      type,
+      rows,
+      columns,
+      `Ringkasan-Keuangan-${MONTH_SHORT[month - 1]}-${year}`,
+      'Ringkasan Keuangan Bulanan',
+      `Periode: ${periodLabel} · GLAZ.ID Premium Auto Detail`
+    );
+  };
+
+  const transactionColumns = [
+    { header: 'Tanggal', value: (r) => tanggal(r.transactionDate) },
+    { header: 'Jenis Transaksi', value: (r) => (r.type === 'CASH_IN' ? 'Uang Masuk' : 'Uang Keluar') },
+    { header: 'Kategori', value: (r) => r.category || 'Operasional' },
+    { header: 'Deskripsi', key: 'description' },
+    { header: 'Ref. Booking', value: (r) => (r.bookingId ? `#${r.bookingId} (${r.customerName || '-'})` : '-') },
+    { header: 'Nominal', value: (r) => rupiah(r.amount) },
+    { header: 'Dicatat Oleh', value: (r) => r.recordedByName || 'Sistem' },
+  ];
+
+  const exportTransactions = (type) =>
+    runExport(
+      'transaksi',
+      type,
+      transactions,
+      transactionColumns,
+      `Riwayat-Kas-${MONTH_SHORT[month - 1]}-${year}`,
+      'Riwayat Transaksi Kas',
+      `Periode: ${periodLabel} · GLAZ.ID Premium Auto Detail`
+    );
+
+  const monthlyCommissionColumns = [
+    { header: 'Nama Teknisi', key: 'staffName' },
+    { header: 'Posisi', key: 'position' },
+    { header: 'Jumlah Unit', key: 'completedJobsCount' },
+    { header: 'Nilai Layanan', value: (r) => rupiah(r.totalJobRevenue) },
+    { header: 'Upah Dasar', value: (r) => rupiah(r.totalBasePay) },
+    { header: 'Uang Jalan', value: (r) => rupiah(r.totalTravelAllowance) },
+    { header: 'Komisi', value: (r) => rupiah(r.commissionAmount) },
+    { header: 'Total Diterima', value: (r) => rupiah(r.totalPay) },
+  ];
+
+  const exportCommission = (type) => {
+    if (commissionMode === 'BULANAN') {
+      runExport(
+        'komisi',
+        type,
+        report?.staffBreakdown || [],
+        monthlyCommissionColumns,
+        `Rekap-Komisi-${MONTH_SHORT[month - 1]}-${year}`,
+        'Rekap Komisi & Upah Teknisi (Bulanan)',
+        `Periode: ${periodLabel} · GLAZ.ID Premium Auto Detail`
+      );
+      return;
+    }
+    const rows = [];
+    weeklyWeeks.forEach((w) =>
+      w.staff.forEach((r) =>
+        rows.push({
+          weekStart: w.weekStart,
+          staffName: r.staffName,
+          jobs: r.jobs,
+          basePay: r.basePay,
+          travelAllowance: r.travelAllowance,
+          commissionAmount: r.commissionAmount,
+          totalPay: r.totalPay,
+        })
+      )
+    );
+    const columns = [
+      { header: 'Minggu (mulai)', value: (r) => tanggal(r.weekStart) },
+      { header: 'Nama Teknisi', key: 'staffName' },
+      { header: 'Jumlah Unit', key: 'jobs' },
+      { header: 'Upah Dasar', value: (r) => rupiah(r.basePay) },
+      { header: 'Uang Jalan', value: (r) => rupiah(r.travelAllowance) },
+      { header: 'Komisi', value: (r) => rupiah(r.commissionAmount) },
+      { header: 'Total Diterima', value: (r) => rupiah(r.totalPay) },
+    ];
+    runExport(
+      'komisi',
+      type,
+      rows,
+      columns,
+      `Rekap-Komisi-Mingguan-${fileStamp()}`,
+      'Rekap Komisi & Upah Teknisi (Mingguan)',
+      '8 minggu terakhir · GLAZ.ID Premium Auto Detail'
+    );
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -501,7 +634,7 @@ export default function FinancePage() {
               <Layers className="w-4 h-4 text-text-muted" />
               Periode laporan
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <select
                 value={month}
                 onChange={(e) => setMonth(Number(e.target.value))}
@@ -524,6 +657,12 @@ export default function FinancePage() {
                   </option>
                 ))}
               </select>
+              <ExportButtons
+                busy={busyFor('ringkasan')}
+                disabled={!report}
+                onExcel={() => exportSummary('excel')}
+                onPdf={() => exportSummary('pdf')}
+              />
             </div>
           </div>
 
@@ -588,6 +727,22 @@ export default function FinancePage() {
       {/* ================= TAB 2: TRANSACTIONS ================= */}
       {activeTab === 'TRANSACTIONS' && (
         <div className="rounded-xl bg-card-bg-alt/70 border border-border/80 overflow-hidden shadow-sm">
+          <div className="px-5 py-4 border-b border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-heading font-bold text-text-primary">
+                Riwayat Transaksi Kas
+              </h3>
+              <p className="text-[11px] text-text-muted">
+                Semua uang masuk dan keluar pada periode {periodLabel}
+              </p>
+            </div>
+            <ExportButtons
+              busy={busyFor('transaksi')}
+              disabled={transactions.length === 0}
+              onExcel={() => exportTransactions('excel')}
+              onPdf={() => exportTransactions('pdf')}
+            />
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
@@ -673,20 +828,30 @@ export default function FinancePage() {
                 Per teknisi: upah dasar + uang jalan + komisi dari nilai layanan (tidak dibagi antar teknisi).
               </p>
             </div>
-            <div className="flex p-1 rounded-lg bg-card-bg border border-border text-xs self-start sm:self-auto">
-              {['BULANAN', 'MINGGUAN'].map((mode) => (
-                <button
-                  key={mode}
-                  onClick={() => setCommissionMode(mode)}
-                  className={`px-3 py-1 rounded font-label font-medium transition-colors cursor-pointer ${
-                    commissionMode === mode
-                      ? 'bg-primary text-white'
-                      : 'text-text-secondary hover:text-text-primary'
-                  }`}
-                >
-                  {mode === 'BULANAN' ? 'Bulanan' : 'Mingguan'}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              <div className="flex p-1 rounded-lg bg-card-bg border border-border text-xs">
+                {['BULANAN', 'MINGGUAN'].map((mode) => (
+                  <button
+                    key={mode}
+                    onClick={() => setCommissionMode(mode)}
+                    className={`px-3 py-1 rounded font-label font-medium transition-colors cursor-pointer ${
+                      commissionMode === mode
+                        ? 'bg-primary text-white'
+                        : 'text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    {mode === 'BULANAN' ? 'Bulanan' : 'Mingguan'}
+                  </button>
+                ))}
+              </div>
+              <ExportButtons
+                busy={busyFor('komisi')}
+                disabled={
+                  commissionMode === 'BULANAN' ? !report?.staffBreakdown?.length : weeklyWeeks.length === 0
+                }
+                onExcel={() => exportCommission('excel')}
+                onPdf={() => exportCommission('pdf')}
+              />
             </div>
           </div>
 

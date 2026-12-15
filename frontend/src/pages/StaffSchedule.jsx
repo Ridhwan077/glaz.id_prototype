@@ -229,6 +229,8 @@ export default function StaffSchedule() {
         </div>
       ) : viewMode === 'MONTH' ? (
         <div className="rounded-xl bg-card-bg border border-border overflow-hidden">
+          <div className="overflow-x-auto">
+            <div className="min-w-[680px]">
           <div className="grid grid-cols-7 border-b border-border bg-card-bg-alt/60 text-center py-2.5">
             {['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map((day) => (
               <div key={day} className="text-[11px] font-label font-semibold uppercase text-text-muted">
@@ -300,6 +302,8 @@ export default function StaffSchedule() {
                 </div>
               );
             })}
+          </div>
+            </div>
           </div>
         </div>
       ) : viewMode === 'WEEK' ? (

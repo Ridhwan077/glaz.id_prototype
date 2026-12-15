@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Calendar,
@@ -36,6 +36,9 @@ export default function BookingForm() {
     tripMultiplier: 1,
   });
   const [travelFeeManual, setTravelFeeManual] = useState(false);
+
+  // Bookings already scheduled on the selected date (for clash detection)
+  const [dayBookings, setDayBookings] = useState([]);
 
   // Reference lists from DB
   const [customers, setCustomers] = useState([]);
@@ -202,6 +205,26 @@ export default function BookingForm() {
     );
   }, [formData.distanceKm, formData.location, travelConfig, travelFeeManual]);
 
+  // Load existing bookings for the chosen date so we can flag schedule clashes.
+  useEffect(() => {
+    if (!formData.bookingDate) {
+      setDayBookings([]);
+      return;
+    }
+    let active = true;
+    bookingAPI
+      .getAll({ date: formData.bookingDate })
+      .then((res) => {
+        if (active) setDayBookings(res.data || []);
+      })
+      .catch(() => {
+        if (active) setDayBookings([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [formData.bookingDate]);
+
   const handleCustomerChange = (cid) => {
     setFormData((prev) => ({ ...prev, customerId: cid }));
     loadVehiclesForCustomer(cid);
@@ -336,6 +359,40 @@ export default function BookingForm() {
     };
   });
   const totalLaborCost = laborRows.reduce((sum, row) => sum + row.payout, 0);
+
+  // Client-side schedule clash detection (same staff, overlapping time).
+  const toMinutes = (t) => {
+    if (!t) return null;
+    const [h, m] = String(t).substring(0, 5).split(':').map(Number);
+    if (Number.isNaN(h) || Number.isNaN(m)) return null;
+    return h * 60 + m;
+  };
+  const conflictInfo = useMemo(() => {
+    const start = toMinutes(formData.startTime);
+    const dur = (parseFloat(formData.estimatedDurationHours) || 0) * 60;
+    if (start == null || !formData.staffIds.length) return [];
+    const end = start + dur;
+    const list = [];
+    formData.staffIds.forEach((sid) => {
+      const staffName = staffList.find((s) => s.id === sid)?.fullName || `Staf #${sid}`;
+      dayBookings.forEach((b) => {
+        if (b.status === 'CANCELLED') return;
+        if (!b.assignedStaff?.some((s) => s.id === sid)) return;
+        const bStart = toMinutes(b.startTime);
+        if (bStart == null) return;
+        const bEnd = bStart + (b.estimatedDurationHours || 0) * 60;
+        if (start < bEnd && bStart < end) {
+          list.push({
+            staffName,
+            bookingId: b.id,
+            bookingStart: String(b.startTime).substring(0, 5),
+            customerName: b.customerName,
+          });
+        }
+      });
+    });
+    return list;
+  }, [formData.startTime, formData.estimatedDurationHours, formData.staffIds, dayBookings, staffList]);
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -797,6 +854,24 @@ export default function BookingForm() {
               );
             })}
           </div>
+
+          {conflictInfo.length > 0 && (
+            <div className="p-3.5 rounded-lg bg-notice-warning-bg border border-notice-warning-border text-notice-warning-text text-xs space-y-1">
+              <div className="flex items-center gap-2 font-label font-semibold text-warning">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                Kemungkinan Jadwal Bertabrakan
+              </div>
+              {conflictInfo.map((c, i) => (
+                <p key={`${c.bookingId}-${i}`} className="leading-relaxed">
+                  <strong>{c.staffName}</strong> sudah menangani Booking #{c.bookingId} pukul{' '}
+                  {c.bookingStart} WIB ({c.customerName}) pada tanggal ini.
+                </p>
+              ))}
+              <p className="text-[11px] text-notice-warning-text/80 italic">
+                Periksa kembali jam pengerjaan atau pilih teknisi lain agar tidak bertabrakan.
+              </p>
+            </div>
+          )}
 
           {assignedCount > 0 && (
             <div className="p-3.5 rounded-lg bg-card-bg-alt border border-border/60 space-y-2 text-xs">
