@@ -65,8 +65,9 @@ public class AiForecastClientService {
                     .contentType(MediaType.APPLICATION_JSON)
                     .accept(MediaType.APPLICATION_JSON);
 
-            if (properties.getApiKey() != null && !properties.getApiKey().isBlank()) {
-                spec.header("X-API-Key", properties.getApiKey());
+            String effectiveKey = properties.getEffectiveApiKey();
+            if (!effectiveKey.isEmpty()) {
+                spec.header("X-API-Key", effectiveKey);
             }
 
             ForecastResponse response = spec.body(request)
@@ -105,8 +106,9 @@ public class AiForecastClientService {
                     .uri(targetUrl)
                     .accept(MediaType.APPLICATION_JSON);
 
-            if (properties.getApiKey() != null && !properties.getApiKey().isBlank()) {
-                spec = spec.header("X-API-Key", properties.getApiKey());
+            String effectiveKey = properties.getEffectiveApiKey();
+            if (!effectiveKey.isEmpty()) {
+                spec = spec.header("X-API-Key", effectiveKey);
             }
 
             return spec.retrieve().body(Map.class);
