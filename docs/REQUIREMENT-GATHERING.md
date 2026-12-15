@@ -4,7 +4,7 @@ Dokumen kerja internal tim capstone.
 
 ## 1. Gambaran Umum
 
-Glaz.id merupakan bisnis auto care yang dikelola oleh Mas Arap dan Mas Andre bersama tiga staff.
+Glaz.id merupakan bisnis auto care yang dikelola oleh Mas Jovanca dan Mas Deandre bersama tiga staff.
 Layanan yang ditawarkan mencakup detailing, coating, PPF, kaca film, dan pencucian mobil. Bisnis
 beroperasi dari base camp rumah serta melayani pelanggan melalui home service maupun workshop.
 
@@ -45,7 +45,7 @@ miskomunikasi, serta membantu owner memantau bisnis melalui satu aplikasi.
 
 ## 3. Aktor dan Hak Akses
 
-### A. Owner/Admin (Mas Arap dan Mas Andre)
+### A. Owner/Admin (Mas Jovanca dan Mas Deandre)
 
 - Mengelola data pelanggan dan kendaraan.
 - Membuat, mengubah, dan mengelola booking.

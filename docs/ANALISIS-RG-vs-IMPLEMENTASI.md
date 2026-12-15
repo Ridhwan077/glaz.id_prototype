@@ -272,6 +272,6 @@ Requirement (ASK FURTHER)**, 9 butir sesuai daftar RG.
 12. **Reminder/WhatsApp otomatis** (§11).
 13. **AI chatbot + formulir booking publik** (§12).
 14. **Complaint log** (§13 P2).
-15. **Pemisahan 2 akun owner** (Mas Arap & Mas Andre) (§1, §3).
+15. **Pemisahan 2 akun owner** (Mas Jovanca & Mas Deandre) (§1, §3).
 
 Detail teknis backend untuk item di atas ada di `docs/PERMINTAAN-BACKEND.md`.

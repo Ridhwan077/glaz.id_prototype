@@ -113,7 +113,7 @@ export default function Dashboard() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl lg:text-3xl font-heading font-bold text-text-primary tracking-tight">
-            {greeting || 'Halo, Mas Arap & Mas Andre'}
+            {greeting || 'Halo, Mas Jovanca & Mas Deandre'}
           </h1>
           <div className="flex items-center gap-2 mt-1.5 text-xs font-label text-text-secondary">
             <CalendarIcon className="w-3.5 h-3.5 opacity-70" />

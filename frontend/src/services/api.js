@@ -90,6 +90,8 @@ export const staffAPI = {
   getById: (id) => api.get(`/staff/${id}`),
   create: (data) => api.post('/staff', data),
   update: (id, data) => api.put(`/staff/${id}`, data),
+  // Siap dipakai begitu backend menambah endpoint hapus permanen (lihat docs/PERMINTAAN-BACKEND.md).
+  delete: (id) => api.delete(`/staff/${id}`),
   getTasks: (staffId, date) => api.get(`/staff/${staffId}/tasks`, { params: { date } }),
 };
 

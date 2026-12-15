@@ -40,9 +40,9 @@ DELETE /api/staff/{id}
   tugas aktif).
 
 ### Setelah endpoint siap
-Frontend tinggal menambahkan `staffAPI.delete(id)` di `src/services/api.js` dan mengubah tombol
-"Nonaktifkan" menjadi "Hapus" yang memanggil endpoint ini. **Tidak ada perubahan lain** yang
-dibutuhkan.
+`staffAPI.delete(id)` **sudah disiapkan** di `src/services/api.js`. Yang tinggal: mengubah tombol
+"Nonaktifkan" menjadi "Hapus" yang memanggil endpoint ini (atau menambah tombol "Hapus" terpisah di
+samping "Nonaktifkan"). **Tidak ada perubahan lain** yang dibutuhkan.
 
 ---
 
@@ -149,7 +149,7 @@ frontend bisa dibangun. Ini yang perlu dikerjakan backend developer.
 | **Gaji bulanan (di luar komisi)** | ❌ tidak ada | tabel `payroll` / slip gaji bulanan |
 | **Deteksi bentrok jadwal** | ❌ tidak ada | validasi pada `POST /api/bookings` (frontend sudah client-side) |
 | **Paket Prestige** | 🟡 tergantung data | pastikan baris Prestige di-seed di `service_packages` + `package_prices` |
-| **2 akun Owner (Mas Arap & Mas Andre)** | ❌ tidak ada | pembeda owner (mis. `owner_id`) |
+| **2 akun Owner (Mas Jovanca & Mas Deandre)** | ❌ tidak ada | pembeda owner (mis. `owner_id`) |
 | **Complaint log** | ❌ tidak ada | tabel + endpoint keluhan pelanggan |
 | **Harga vendor / harga jual** | ❌ tidak ada | tabel harga modal & harga jual |
 | **Google Calendar API** | ❌ tidak ada | OAuth + sinkronisasi event |
