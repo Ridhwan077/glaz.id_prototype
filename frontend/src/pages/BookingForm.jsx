@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Calendar,
@@ -367,7 +367,7 @@ export default function BookingForm() {
     if (Number.isNaN(h) || Number.isNaN(m)) return null;
     return h * 60 + m;
   };
-  const conflictInfo = useMemo(() => {
+  const conflictInfo = (() => {
     const start = toMinutes(formData.startTime);
     const dur = (parseFloat(formData.estimatedDurationHours) || 0) * 60;
     if (start == null || !formData.staffIds.length) return [];
@@ -392,7 +392,7 @@ export default function BookingForm() {
       });
     });
     return list;
-  }, [formData.startTime, formData.estimatedDurationHours, formData.staffIds, dayBookings, staffList]);
+  })();
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
