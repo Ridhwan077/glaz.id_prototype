@@ -19,6 +19,18 @@ import Button from '../components/ui/Button';
 import { useToast } from '../components/ui/Toast';
 import { numberSetting } from '../utils/bookingHelpers';
 
+// Label ramah untuk field booking -> dipakai saat menampilkan error validasi.
+const BOOKING_FIELD_LABELS = {
+  customerId: 'Pelanggan',
+  vehicleId: 'Kendaraan',
+  packageId: 'Paket layanan',
+  bookingDate: 'Tanggal booking',
+  startTime: 'Jam mulai',
+  location: 'Lokasi layanan',
+  homeServiceAddress: 'Alamat Home Service',
+  distanceKm: 'Jarak (km)',
+};
+
 export default function BookingForm() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -26,6 +38,7 @@ export default function BookingForm() {
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
 
   // Travel fee rules from app settings (existing config endpoint)
   const [travelConfig, setTravelConfig] = useState({
@@ -242,6 +255,7 @@ export default function BookingForm() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setFormError('');
     setSubmitting(true);
 
     try {
@@ -301,8 +315,19 @@ export default function BookingForm() {
       showToast('Booking baru berhasil dibuat!', 'success');
       navigate('/booking');
     } catch (err) {
-      const msg = err.response?.data?.message || 'Gagal membuat booking. Periksa kelengkapan data.';
-      showToast(msg, 'error');
+      const data = err.response?.data;
+      const fieldErrors = data?.fieldErrors;
+      if (fieldErrors && Object.keys(fieldErrors).length) {
+        const detail = Object.entries(fieldErrors)
+          .map(([field, message]) => `• ${BOOKING_FIELD_LABELS[field] || field}: ${message}`)
+          .join('\n');
+        setFormError(`Data berikut belum lengkap atau tidak valid:\n${detail}`);
+        showToast('Ada data yang belum lengkap — lihat detail di bagian bawah form.', 'error');
+      } else {
+        const msg = data?.message || 'Gagal membuat booking. Periksa kelengkapan data.';
+        setFormError(msg);
+        showToast(msg, 'error');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -1004,6 +1029,12 @@ export default function BookingForm() {
             />
           </div>
         </div>
+
+        {formError && (
+          <div className="p-4 rounded-lg bg-danger/18 border border-danger/45 text-danger text-xs whitespace-pre-line leading-relaxed">
+            {formError}
+          </div>
+        )}
 
         {/* Action Buttons */}
         <div className="flex justify-end gap-3 pt-4 border-t border-border">
