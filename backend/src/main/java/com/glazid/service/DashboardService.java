@@ -135,7 +135,7 @@ public class DashboardService {
                 .build();
 
         return DashboardOwnerDto.builder()
-                .greeting("Halo, Mas Jovanca & Mas Deandre")
+                .greeting("Halo, Jovanca & Deandre")
                 .currentDateFormatted(date.format(DATE_FORMATTER))
                 .currentDateIso(date.toString())
                 .summary(summary)

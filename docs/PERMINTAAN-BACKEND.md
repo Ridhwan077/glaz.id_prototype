@@ -235,5 +235,45 @@ untuk dilengkapi (jarak & penugasan staff). **Token & session diurus backend.**
 | 10 | Tinggi | `POST /api/bookings/{id}/claim` + listing open pool (staff) | Staff bisa ambil pekerjaan sendiri |
 | 11 | Tinggi | `POST /api/public/bookings` + `POST /api/bookings/invite` (token) | Form booking publik untuk pelanggan |
 | 12 | Rendah | `invoice_number` (opsional) & kirim otomatis invoice | Nomor invoice resmi + kirim otomatis |
+| 13 | Tinggi | Simpan `package_id` pada antrean + ekspos di `BookingQueueItemDto` | Paket pilihan customer tampil & otomatis terisi |
 
-Setelah poin **1**, **4**, **5**, **10**, dan **11** selesai, kabari tim frontend — integrasinya cukup beberapa baris.
+Poin **10** (open pool + claim) dan **11** (link + submit publik) **sudah selesai** di backend.
+Yang paling menahan saat ini: **poin 13** (paket antrean) dan **poin 5** (inventory).
+
+---
+
+## 8. Status Terkini (Des 2026)
+
+**Sudah disediakan backend** (tidak perlu dikerjakan lagi):
+- `DELETE /api/staff/{id}` (hapus staff permanen).
+- Pagination booking: `GET /api/bookings?paginated=true&page=&size=`.
+- Link booking publik: `POST /api/booking-links`, `GET /api/booking-links/active`.
+- Katalog & validasi link publik: `GET /api/public/booking-links/{token}` (mengembalikan
+  `categories` + `packages` + status `valid`/`expiresAt`).
+- Submit form publik: `POST /api/public/bookings?token=` (masuk ke **antrean**, bukan langsung booking).
+- Antrean owner (**khusus OWNER**): `GET /api/booking-requests`, `GET /api/booking-requests/{id}`,
+  `POST /api/booking-requests/{id}/confirm`, `DELETE /api/booking-requests/{id}`.
+- **Staff ambil pekerjaan sendiri (open pool)**: `GET /api/bookings/open` +
+  `POST /api/bookings/{id}/claim` (role STAFF, atomik / anti dobel-ambil). ✅
+- Edit booking: `PUT /api/bookings/{id}`.
+- Sapaan dashboard sudah tanpa "Mas" (`Halo, Jovanca & Deandre`).
+- Hak akses: `/api/public/**` = bebas login; `/api/booking-requests/**` = OWNER; claim = STAFF.
+
+**Masih perlu backend (prioritas):**
+- **BUG: klaim tugas staff gagal** — `POST /api/bookings/{id}/claim` mengembalikan error JDBC/MySQL:
+  `JDBC exception ... You have an error in your SQL syntax ... FROM bookings b1_0 WHERE b1_0.id=? FOR UPDATE`
+  (pessimistic lock `findByIdForUpdate`). Frontend sudah benar (mengirim id yang valid). Kami sudah uji
+  di MariaDB 10.4 lokal: `... FOR UPDATE` (termasuk daftar kolom penuh + prepared statement dengan `?`)
+  **berjalan normal** — jadi kemungkinan soal cara Hibernate/dialect men-generate lock, atau bagian lain
+  pada alur `claimBooking`. Mohon cek **stack trace lengkap + SQL hasil generate** dari log backend.
+- **Simpan paket pilihan customer pada antrean** — *bug: paket tidak muncul di panel "Antrean
+  Customer" dan tidak otomatis terisi di modal konfirmasi.*
+  - Tambah kolom **`package_id`** di tabel `booking_requests` (+ field pada entity `BookingRequestQueue`).
+  - Simpan `request.getPackageId()` di `submitPublicBooking`.
+  - Ekspos **`packageId`** (dan opsional `packageName`) di `BookingQueueItemDto` + `toQueueDto`.
+  - Frontend sudah siap menampilkan & meng-autofill — begitu backend menyimpan, UI langsung jalan.
+- (Lihat Ringkasan untuk item lain: inventory, status pembayaran bertingkat, dsb.)
+
+**Nits:**
+- Sapaan dashboard masih `"Halo, Mas Jovanca & Mas Deandre"` (hardcoded di `DashboardService`).
+  Klien minta tanpa "Mas": cukup ubah 1 baris → `"Halo, Jovanca & Deandre"`.

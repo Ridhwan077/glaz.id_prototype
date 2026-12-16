@@ -8,7 +8,6 @@ import {
   EyeOff,
   Loader2,
   Trash2,
-  RotateCcw,
   CalendarDays,
   Clock,
   UserCheck,
@@ -51,7 +50,6 @@ export default function StaffManagement() {
   const [loading, setLoading] = useState(true);
   const [globalCommissionPct, setGlobalCommissionPct] = useState(5);
   const [activeTab, setActiveTab] = useState('TIM');
-  const [showInactive, setShowInactive] = useState(false);
 
   // Create / edit modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -229,30 +227,17 @@ export default function StaffManagement() {
     }
   };
 
-  const handleToggleActive = async () => {
+  const handleDeleteStaff = async () => {
     if (!confirmTarget) return;
     const staff = confirmTarget;
     setActionLoading(true);
     try {
-      await staffAPI.update(staff.id, {
-        fullName: staff.fullName,
-        phone: staff.phone,
-        address: staff.address,
-        homeArea: staff.homeArea,
-        position: staff.position,
-        commissionRate: staff.commissionRate,
-        isActive: !staff.isActive,
-      });
-      showToast(
-        staff.isActive
-          ? `${staff.fullName} dinonaktifkan`
-          : `${staff.fullName} diaktifkan kembali`,
-        'success'
-      );
+      await staffAPI.delete(staff.id);
+      showToast(`${staff.fullName} berhasil dihapus`, 'success');
       setConfirmTarget(null);
       fetchStaff();
     } catch (err) {
-      showToast(err.response?.data?.message || 'Gagal mengubah status staf', 'error');
+      showToast(err.response?.data?.message || 'Gagal menghapus staf', 'error');
     } finally {
       setActionLoading(false);
     }
@@ -279,9 +264,7 @@ export default function StaffManagement() {
     });
   }, [staffList, attendanceRows]);
 
-  const activeStaff = staffList.filter((s) => s.isActive);
-  const inactiveStaff = staffList.filter((s) => !s.isActive);
-  const visibleStaff = showInactive ? staffList : activeStaff;
+  const visibleStaff = staffList;
 
   const attendanceColumns = [
     { header: 'Tanggal', value: () => tanggal(attendanceDate) },
@@ -399,27 +382,14 @@ export default function StaffManagement() {
       {activeTab === 'TIM' && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-text-muted">
-              {activeStaff.length} staf aktif
-              {inactiveStaff.length > 0 && ` · ${inactiveStaff.length} nonaktif`}
-            </span>
-            {inactiveStaff.length > 0 && (
-              <button
-                onClick={() => setShowInactive((v) => !v)}
-                className="text-[11px] font-label text-text-secondary hover:text-text-primary underline cursor-pointer"
-              >
-                {showInactive ? 'Sembunyikan staf nonaktif' : 'Tampilkan staf nonaktif'}
-              </button>
-            )}
+            <span className="text-xs text-text-muted">{staffList.length} staf terdaftar</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {visibleStaff.map((s) => (
               <div
                 key={s.id}
-                className={`p-5 rounded-xl bg-card-bg border border-border/80 flex flex-col justify-between shadow-sm transition-colors ${
-                  s.isActive ? 'hover:border-emerald-500/55' : 'opacity-70 hover:border-border-light'
-                }`}
+                className="p-5 rounded-xl bg-card-bg border border-border/80 flex flex-col justify-between shadow-sm transition-colors hover:border-emerald-500/55"
               >
                 <div>
                   <div className="flex items-start justify-between mb-3">
@@ -440,18 +410,10 @@ export default function StaffManagement() {
                       </button>
                       <button
                         onClick={() => setConfirmTarget(s)}
-                        className={`p-1.5 rounded bg-card-bg-alt border border-border transition-colors cursor-pointer ${
-                          s.isActive
-                            ? 'hover:border-danger/60 text-danger hover:bg-danger/18'
-                            : 'hover:border-success/60 text-success hover:bg-success/18'
-                        }`}
-                        title={s.isActive ? 'Nonaktifkan staf' : 'Aktifkan kembali'}
+                        className="p-1.5 rounded bg-card-bg-alt border border-border hover:border-danger/60 text-danger hover:bg-danger/18 transition-colors cursor-pointer"
+                        title="Hapus staf (permanen)"
                       >
-                        {s.isActive ? (
-                          <Trash2 className="w-3.5 h-3.5" />
-                        ) : (
-                          <RotateCcw className="w-3.5 h-3.5" />
-                        )}
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
@@ -460,11 +422,6 @@ export default function StaffManagement() {
                     <h3 className="text-sm font-heading font-bold text-text-primary">
                       {s.fullName}
                     </h3>
-                    {!s.isActive && (
-                      <span className="px-2 py-0.5 rounded text-[10px] font-label font-semibold bg-card-bg-alt text-text-muted border border-border">
-                        Nonaktif
-                      </span>
-                    )}
                   </div>
                   <p className="text-xs text-emerald-400 font-label mt-0.5">{s.position}</p>
                   <p className="text-[11px] text-text-muted mt-0.5 font-mono">@{s.username}</p>
@@ -801,19 +758,15 @@ export default function StaffManagement() {
         </form>
       </Modal>
 
-      {/* DEACTIVATE / REACTIVATE CONFIRM */}
+      {/* DELETE STAFF CONFIRM */}
       <ConfirmDialog
         isOpen={!!confirmTarget}
         onClose={() => setConfirmTarget(null)}
-        onConfirm={handleToggleActive}
-        title={confirmTarget?.isActive ? 'Nonaktifkan Staf' : 'Aktifkan Kembali Staf'}
-        message={
-          confirmTarget?.isActive
-            ? `Nonaktifkan ${confirmTarget?.fullName}? Staf tidak akan bisa login, namun riwayat pekerjaan & absensinya tetap tersimpan.`
-            : `Aktifkan kembali ${confirmTarget?.fullName}? Staf kembali bisa login ke sistem.`
-        }
-        confirmText={confirmTarget?.isActive ? 'Nonaktifkan' : 'Aktifkan'}
-        variant={confirmTarget?.isActive ? 'danger' : 'primary'}
+        onConfirm={handleDeleteStaff}
+        title="Hapus Staf (Permanen)"
+        message={`Hapus ${confirmTarget?.fullName} secara permanen? Tindakan ini tidak dapat dibatalkan.`}
+        confirmText="Hapus Permanen"
+        variant="danger"
         loading={actionLoading}
       />
     </div>

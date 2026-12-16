@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import {
   Calendar,
   Clock,
@@ -35,6 +35,8 @@ const BOOKING_FIELD_LABELS = {
 export default function BookingForm() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { id: editId } = useParams();
+  const isEdit = Boolean(editId);
   const { showToast } = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -134,6 +136,37 @@ export default function BookingForm() {
           commissionRate: rawRate > 1 ? rawRate / 100 : rawRate,
           tripMultiplier: numberSetting(settingsMap, 'travel_trip_multiplier', 1),
         });
+
+        // Mode edit: muat data booking lalu isi form.
+        if (editId) {
+          const bRes = await bookingAPI.getById(editId);
+          const b = bRes.data || {};
+          setFormData((prev) => ({
+            ...prev,
+            customerId: b.customerId,
+            vehicleId: b.vehicleId,
+            packageId: b.packageId,
+            bookingDate: b.bookingDate || prev.bookingDate,
+            startTime: b.startTime ? String(b.startTime).substring(0, 5) : prev.startTime,
+            estimatedDurationHours: b.estimatedDurationHours ?? prev.estimatedDurationHours,
+            location: b.location || 'WORKSHOP',
+            homeServiceAddress: b.homeServiceAddress || '',
+            serviceArea: b.serviceArea || '',
+            distanceKm: b.distanceKm != null ? String(b.distanceKm) : '',
+            travelFee: b.travelFee != null ? String(b.travelFee) : '',
+            isCustomPrice: Boolean(b.isCustomPrice),
+            customPrice: b.customPrice != null ? String(b.customPrice) : '',
+            customPriceReason: b.customPriceReason || '',
+            notes: b.notes || '',
+            staffIds: (b.assignedStaff || []).map((s) => s.id),
+            newVehicleSize: b.vehicleSize || prev.newVehicleSize,
+            standardPrice: b.standardPrice ?? prev.standardPrice,
+          }));
+          setIsNewCustomer(false);
+          setIsNewVehicle(false);
+          if (b.customerId) loadVehiclesForCustomer(b.customerId, b.vehicleId);
+          return;
+        }
 
         const preselectedCustomerId = location.state?.customerId;
         const preselectedVehicleId = location.state?.vehicleId;
@@ -354,8 +387,13 @@ export default function BookingForm() {
         staffIds: formData.staffIds,
       };
 
-      await bookingAPI.create(payload);
-      showToast('Booking baru berhasil dibuat!', 'success');
+      if (isEdit) {
+        await bookingAPI.update(editId, payload);
+        showToast('Booking berhasil diperbarui!', 'success');
+      } else {
+        await bookingAPI.create(payload);
+        showToast('Booking baru berhasil dibuat!', 'success');
+      }
       navigate('/booking');
     } catch (err) {
       const data = err.response?.data;
@@ -482,7 +520,7 @@ export default function BookingForm() {
         </button>
         <div>
           <h1 className="text-2xl font-heading font-bold text-text-primary">
-            Buat Booking Layanan Baru
+            {isEdit ? 'Edit Booking Layanan' : 'Buat Booking Layanan Baru'}
           </h1>
           <p className="text-xs text-text-muted mt-0.5">
             Daftarkan booking studio atau home service dengan kalkulasi harga otomatis
@@ -1166,7 +1204,7 @@ export default function BookingForm() {
             Batal
           </Button>
           <Button variant="primary" size="md" type="submit" loading={submitting}>
-            Simpan & Konfirmasi Booking
+            {isEdit ? 'Simpan Perubahan' : 'Simpan & Konfirmasi Booking'}
           </Button>
         </div>
       </form>

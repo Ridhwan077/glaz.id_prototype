@@ -41,6 +41,8 @@ const STATUS_LABEL = {
   CANCELLED: 'Dibatalkan',
 };
 
+const STATUS_ORDER = { PENDING: 0, SCHEDULED: 1, IN_PROGRESS: 2, DONE: 3, CANCELLED: 4 };
+
 export default function BookingList() {
   const [bookings, setBookings] = useState([]);
   const [staffList, setStaffList] = useState([]);
@@ -71,6 +73,9 @@ export default function BookingList() {
   const [page, setPage] = useState(1);
   const [exportBusy, setExportBusy] = useState('');
   const [invoiceBusy, setInvoiceBusy] = useState(null);
+  const [sortBy, setSortBy] = useState('status');
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -170,16 +175,56 @@ export default function BookingList() {
     }
   };
 
+  const handleBulkDelete = async () => {
+    if (selectedIds.length === 0) return;
+    setActionLoading(true);
+    try {
+      await Promise.all(selectedIds.map((id) => bookingAPI.delete(id)));
+      showToast(`${selectedIds.length} booking berhasil dihapus`, 'success');
+      setSelectedIds([]);
+      setBulkDeleteOpen(false);
+      fetchBookings();
+    } catch {
+      showToast('Sebagian booking gagal dihapus', 'error');
+      fetchBookings();
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const formatRupiah = (val) => {
     if (!val) return 'Rp 0';
     return 'Rp ' + Number(val).toLocaleString('id-ID');
   };
 
-  // Pagination slices (client-side, keeps rendering light).
-  const totalPages = Math.max(1, Math.ceil(bookings.length / pageSize));
+  // Urutkan berdasarkan status (default), lalu slicing per halaman.
+  const sortedBookings = [...bookings].sort((a, b) => {
+    if (sortBy === 'status') {
+      const pa = STATUS_ORDER[a.status] ?? 99;
+      const pb = STATUS_ORDER[b.status] ?? 99;
+      if (pa !== pb) return pa - pb;
+      return String(a.bookingDate).localeCompare(String(b.bookingDate));
+    }
+    if (sortBy === 'date_desc') return String(b.bookingDate).localeCompare(String(a.bookingDate));
+    if (sortBy === 'date_asc') return String(a.bookingDate).localeCompare(String(b.bookingDate));
+    return 0;
+  });
+
+  const totalPages = Math.max(1, Math.ceil(sortedBookings.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const startIndex = (safePage - 1) * pageSize;
-  const pageRows = bookings.slice(startIndex, startIndex + pageSize);
+  const pageRows = sortedBookings.slice(startIndex, startIndex + pageSize);
+  const pageIds = pageRows.map((r) => r.id);
+  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
+
+  const toggleSelect = (id) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+  const toggleSelectAll = () => {
+    setSelectedIds((prev) =>
+      allPageSelected ? prev.filter((id) => !pageIds.includes(id)) : [...new Set([...prev, ...pageIds])]
+    );
+  };
 
   const bookingColumns = [
     { header: 'No. Booking', key: 'id' },
@@ -275,7 +320,7 @@ export default function BookingList() {
 
       {/* Filters & Search Toolbar */}
       <div className="p-4 rounded-xl bg-card-bg border border-border/80 space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {/* Search */}
           <div className="relative">
             <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
@@ -329,6 +374,22 @@ export default function BookingList() {
               ))}
             </select>
           </div>
+
+          {/* Sort */}
+          <div>
+            <select
+              value={sortBy}
+              onChange={(e) => {
+                setSortBy(e.target.value);
+                setPage(1);
+              }}
+              className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-xs text-text-primary focus:outline-none focus:border-primary"
+            >
+              <option value="status">Urutkan: Status Pengerjaan</option>
+              <option value="date_desc">Urutkan: Tanggal Terbaru</option>
+              <option value="date_asc">Urutkan: Tanggal Terlama</option>
+            </select>
+          </div>
         </div>
 
         {(search || statusFilter !== 'ALL' || dateFilter || staffFilter) && (
@@ -351,10 +412,39 @@ export default function BookingList() {
 
       {/* Bookings Table */}
       <div className="rounded-xl bg-card-bg-alt/70 border border-border/80 overflow-hidden">
+        {selectedIds.length > 0 && (
+          <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-border/60 bg-danger/10 text-xs">
+            <span className="text-text-secondary">{selectedIds.length} booking dipilih</span>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setSelectedIds([])}
+                className="px-2.5 py-1 rounded border border-border bg-card-bg text-text-secondary hover:text-text-primary cursor-pointer"
+              >
+                Batal Pilih
+              </button>
+              <button
+                onClick={() => setBulkDeleteOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-danger hover:bg-danger-dark text-white font-label font-semibold cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Hapus Terpilih
+              </button>
+            </div>
+          </div>
+        )}
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-border/60 text-[11px] font-label font-semibold uppercase tracking-wider text-text-muted bg-card-bg/40">
+                <th className="py-3 px-3 w-8">
+                  <input
+                    type="checkbox"
+                    checked={allPageSelected}
+                    onChange={toggleSelectAll}
+                    className="rounded border-border text-primary focus:ring-primary w-3.5 h-3.5 bg-input-bg cursor-pointer"
+                    title="Pilih semua di halaman ini"
+                  />
+                </th>
                 <th className="py-3 px-4">ID & Tanggal</th>
                 <th className="py-3 px-4">Pelanggan</th>
                 <th className="py-3 px-4">Kendaraan</th>
@@ -368,7 +458,7 @@ export default function BookingList() {
             <tbody className="divide-y divide-border/50">
               {bookings.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-text-muted">
+                  <td colSpan={9} className="py-12 text-center text-text-muted">
                     Tidak ada data booking yang sesuai dengan kriteria.
                   </td>
                 </tr>
@@ -379,6 +469,16 @@ export default function BookingList() {
 
                   return (
                     <tr key={b.id} className="hover:bg-card-bg/60 transition-colors">
+                      {/* Pilih */}
+                      <td className="py-3.5 px-3">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(b.id)}
+                          onChange={() => toggleSelect(b.id)}
+                          className="rounded border-border text-primary focus:ring-primary w-3.5 h-3.5 bg-input-bg cursor-pointer"
+                        />
+                      </td>
+
                       {/* ID & Tanggal */}
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <div className="font-mono text-text-primary font-bold">
@@ -489,14 +589,11 @@ export default function BookingList() {
                           </button>
 
                           <button
-                            onClick={() => {
-                              setSelectedBooking(b);
-                              setDetailModalOpen(true);
-                            }}
+                            onClick={() => navigate(`/booking/${b.id}/edit`)}
                             className="p-1.5 rounded bg-card-bg border border-border hover:border-border-light text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
-                            title="Detail Lengkap"
+                            title="Edit Booking"
                           >
-                            <FileText className="w-3.5 h-3.5" />
+                            <Edit2 className="w-3.5 h-3.5" />
                           </button>
 
                           <button
@@ -505,6 +602,17 @@ export default function BookingList() {
                             title="Atur Ulang Jadwal (Reschedule)"
                           >
                             <RefreshCw className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            onClick={() => {
+                              setSelectedBooking(b);
+                              setDetailModalOpen(true);
+                            }}
+                            className="p-1.5 rounded bg-card-bg border border-border hover:border-border-light text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+                            title="Detail Lengkap"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
                           </button>
 
                           <button
@@ -532,8 +640,8 @@ export default function BookingList() {
           <div className="flex flex-wrap items-center gap-3 text-text-muted">
             <span>
               Menampilkan{' '}
-              {bookings.length === 0 ? 0 : startIndex + 1}–
-              {Math.min(startIndex + pageSize, bookings.length)} dari {bookings.length} booking
+              {sortedBookings.length === 0 ? 0 : startIndex + 1}–
+              {Math.min(startIndex + pageSize, sortedBookings.length)} dari {sortedBookings.length} booking
             </span>
             <label className="flex items-center gap-1.5">
               <span>Baris per halaman:</span>
@@ -753,6 +861,17 @@ export default function BookingList() {
         title="Hapus Data Booking"
         message={`Apakah Anda yakin ingin menghapus Booking #${selectedBooking?.id} (${selectedBooking?.customerName})? Tindakan ini tidak dapat dibatalkan.`}
         confirmText="Hapus Booking"
+        variant="danger"
+        loading={actionLoading}
+      />
+
+      <ConfirmDialog
+        isOpen={bulkDeleteOpen}
+        onClose={() => setBulkDeleteOpen(false)}
+        onConfirm={handleBulkDelete}
+        title="Hapus Booking Terpilih"
+        message={`Hapus ${selectedIds.length} booking yang dipilih? Tindakan ini tidak dapat dibatalkan.`}
+        confirmText="Hapus Terpilih"
         variant="danger"
         loading={actionLoading}
       />

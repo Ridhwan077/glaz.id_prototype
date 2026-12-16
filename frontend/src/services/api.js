@@ -82,6 +82,9 @@ export const bookingAPI = {
   delete: (id) => api.delete(`/bookings/${id}`),
   getByDate: (date) => api.get('/bookings', { params: { date } }),
   getCalendar: (params) => api.get('/bookings/calendar', { params }),
+  // Open pool (staff): pekerjaan belum ditugaskan + ambil tugas
+  getOpen: () => api.get('/bookings/open'),
+  claim: (id) => api.post(`/bookings/${id}/claim`),
 };
 
 // Staff API
@@ -142,6 +145,7 @@ export const attendanceAPI = {
 
 // Public booking form (tanpa login) — token & session ditangani backend
 export const publicBookingAPI = {
+  validate: (token) => api.get(`/public/booking-links/${token}`),
   submit: (token, data) =>
     api.post('/public/bookings', data, { params: token ? { token } : {} }),
 };
@@ -150,4 +154,12 @@ export const publicBookingAPI = {
 export const bookingLinkAPI = {
   create: () => api.post('/booking-links'),
   getActive: () => api.get('/booking-links/active'),
+};
+
+// Antrean pengisian form publik (owner: review, confirm, reject)
+export const bookingRequestAPI = {
+  getQueue: () => api.get('/booking-requests'),
+  getOne: (id) => api.get(`/booking-requests/${id}`),
+  confirm: (id, data) => api.post(`/booking-requests/${id}/confirm`, data),
+  reject: (id) => api.delete(`/booking-requests/${id}`),
 };
