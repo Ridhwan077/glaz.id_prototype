@@ -51,7 +51,7 @@ export const customerAPI = {
 
 // Vehicle API
 export const vehicleAPI = {
-  getByCustomer: (customerId) => api.get(`/customers/${customerId}/vehicles`),
+  getByCustomer: (customerId) => api.get(`/vehicles/customer/${customerId}`),
   getById: (id) => api.get(`/vehicles/${id}`),
   create: (data) => api.post('/vehicles', data),
   update: (id, data) => api.put(`/vehicles/${id}`, data),
@@ -138,4 +138,10 @@ export const attendanceAPI = {
   getAll: (params) => api.get('/attendance', { params }),
   checkIn: (data) => api.post('/attendance/check-in', data || {}),
   checkOut: (data) => api.post('/attendance/check-out', data || {}),
+};
+
+// Public booking form (tanpa login) — token & session ditangani backend
+export const publicBookingAPI = {
+  submit: (token, data) =>
+    api.post('/public/bookings', data, { params: token ? { token } : {} }),
 };

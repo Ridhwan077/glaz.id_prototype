@@ -161,6 +161,64 @@ owner). Validasi di backend tetap disarankan supaya tidak bisa dilewati lewat AP
 
 ---
 
+## 7. Penambahan Baru (Des 2026)
+
+Tiga permintaan baru dari klien. Diringkas: **apa yang bisa langsung dikerjakan frontend** vs
+**apa yang wajib dari backend**.
+
+### 7.1 Invoice PDF per Booking (setelah booking selesai)
+
+| Aspek | Status | Catatan |
+|---|---|---|
+| Membuat & mengunduh invoice PDF dari data booking | ✅ **Bisa di frontend sekarang** | memakai `jspdf` yang sudah terpasang; data sudah lengkap di `BookingDto` |
+| Tombol "Unduh Invoice" + tautan kirim ke pelanggan (WhatsApp) | ✅ **Bisa di frontend** | pakai `wa.me`/Web Share untuk mengirim file/tautan |
+| **Nomor invoice resmi & berurutan** (mis. `INV/2026/0001`) | ❌ butuh backend | tambahkan field/sequence di `bookings` (mis. `invoice_number`) |
+| **Kirim otomatis** ke email/WhatsApp pelanggan | ❌ butuh backend | integrasi penyedia email/pesan |
+
+**Minimal dari backend (opsional):** field `invoice_number` bila ingin nomor resmi. Tanpa itu,
+frontend tetap bisa menerbitkan invoice dengan nomor turunan (mis. `INV-<idBooking>-<tanggal>`).
+
+### 7.2 Staff Mengambil Pekerjaan Sendiri (open pool / siapa cepat)
+
+Saat owner **tidak** menugaskan staff, pekerjaan harus muncul di semua akun staff dan siapa pun
+bisa **mengambilnya lebih dulu**.
+
+| Aspek | Status | Catatan |
+|---|---|---|
+| Daftar pekerjaan **belum ditugaskan** untuk staff | ❌ butuh backend | sekarang staff hanya melihat tugas yang sudah ditugaskan |
+| Endpoint **ambil pekerjaan** oleh staff | ❌ butuh backend | mis. `POST /api/bookings/{id}/claim` (role STAFF) |
+| Pencegahan **dobel-ambil** (dua staff klik bersamaan) | ❌ butuh backend | harus atomik/locking; yang berhasil lebih dulu menang |
+| UI "Pekerjaan Tersedia" + tombol "Ambil" | 🟡 menunggu endpoint | bisa disiapkan frontend setelah endpoint ada |
+
+**Yang diminta dari backend:**
+- `POST /api/bookings/{id}/claim` → menugaskan staff yang login ke booking tersebut (hanya bila
+  belum ada staff), atomik, balas sukses/gagal bila sudah diambil orang lain.
+- Endpoint untuk staff melihat **open pool**, mis. `GET /api/bookings/open` **atau** tambah filter
+  `unassigned=true` pada `GET /api/bookings` (khusus staff).
+- (Opsional) catat siapa & kapan mengambil (timestamp).
+
+### 7.3 Form Booking Publik (link dikirim ke pelanggan)
+
+Pelanggan membuka **link** lalu mengisi form booking sendiri; hasilnya muncul di dashboard owner
+untuk dilengkapi (jarak & penugasan staff). **Token & session diurus backend.**
+
+| Aspek | Status | Catatan |
+|---|---|---|
+| **Halaman/UI form publik** | ✅ **Bisa di frontend sekarang** | route di luar login (mis. `/booking/publik?token=...`), UI meniru form booking versi pelanggan |
+| Tampil di dashboard owner sebagai booking **PENDING** | ✅ sebagian sudah ada | booking PENDING sudah tampil; tinggal diberi penanda "dari form publik" |
+| **Endpoint publik (tanpa login)** untuk menerima form | ❌ butuh backend | mis. `POST /api/public/bookings` |
+| **Pembuatan link bertoken** per pelanggan | ❌ butuh backend | mis. `POST /api/bookings/invite` yang menghasilkan token |
+| Validasi token (kedaluwarsa / sekali pakai) | ❌ butuh backend | |
+| Keamanan endpoint publik (rate limit, cegah spam) | ❌ butuh backend | |
+
+**Yang diminta dari backend:**
+- `POST /api/public/bookings` (tanpa autentikasi) untuk menerima pengisian pelanggan.
+- `POST /api/bookings/invite` (owner) untuk membuat **link + token** yang dikirim ke pelanggan.
+- Validasi token; simpan sebagai booking **PENDING** agar muncul di dashboard owner.
+- Pembatasan laju (rate limiting) & validasi input untuk endpoint publik.
+
+---
+
 ## Ringkasan Aksi Backend
 
 | # | Prioritas | Aksi | Dampak di Frontend |
@@ -174,5 +232,8 @@ owner). Validasi di backend tetap disarankan supaya tidak bisa dilewati lewat AP
 | 7 | Sedang | Validasi bentrok jadwal di `POST /api/bookings` | Anti dobel-booking staf |
 | 8 | Sedang | Seed Paket Prestige | Pricelist lengkap |
 | 9 | Rendah | Complaint log, harga vendor, GCal, WhatsApp, chatbot | Fitur lanjutan |
+| 10 | Tinggi | `POST /api/bookings/{id}/claim` + listing open pool (staff) | Staff bisa ambil pekerjaan sendiri |
+| 11 | Tinggi | `POST /api/public/bookings` + `POST /api/bookings/invite` (token) | Form booking publik untuk pelanggan |
+| 12 | Rendah | `invoice_number` (opsional) & kirim otomatis invoice | Nomor invoice resmi + kirim otomatis |
 
-Setelah poin **1**, **4**, dan **5** selesai, kabari tim frontend — integrasinya cukup beberapa baris.
+Setelah poin **1**, **4**, **5**, **10**, dan **11** selesai, kabari tim frontend — integrasinya cukup beberapa baris.

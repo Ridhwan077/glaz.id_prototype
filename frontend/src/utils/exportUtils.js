@@ -114,6 +114,171 @@ export async function exportToPdf({
   doc.save(`${filename}.pdf`);
 }
 
+/**
+ * Buat & unduh invoice PDF untuk satu booking.
+ * Semua data diambil dari objek booking (BookingDto).
+ */
+export async function generateBookingInvoice(booking) {
+  const { jsPDF } = await import('jspdf');
+  const autoTable = (await import('jspdf-autotable')).default;
+
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const m = 44;
+
+  const issued = new Date();
+  const invoiceNo = `INV/${issued.getFullYear()}/${String(booking.id ?? 0).padStart(4, '0')}`;
+  const isHome = booking.location === 'HOME_SERVICE';
+
+  // ---- Header ----
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(20);
+  doc.setTextColor(26, 24, 20);
+  doc.text('GLAZ.ID', m, 62);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(110, 104, 92);
+  doc.text('Premium Auto Detail', m, 76);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(22);
+  doc.setTextColor(172, 63, 29);
+  doc.text('INVOICE', pageW - m, 62, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(110, 104, 92);
+  doc.text(`No. ${invoiceNo}`, pageW - m, 76, { align: 'right' });
+  doc.text(`Tanggal: ${tanggal(issued)}`, pageW - m, 88, { align: 'right' });
+
+  doc.setDrawColor(213, 201, 179);
+  doc.setLineWidth(1);
+  doc.line(m, 100, pageW - m, 100);
+
+  // ---- Customer & vehicle ----
+  let y = 122;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(110, 104, 92);
+  doc.text('DITAGIHKAN KEPADA', m, y);
+  doc.text('KENDARAAN', pageW / 2 + 10, y);
+
+  doc.setFontSize(11);
+  doc.setTextColor(26, 24, 20);
+  doc.text(booking.customerName || '-', m, y + 16);
+  doc.text(
+    `${booking.vehicleBrand || ''} ${booking.vehicleModel || ''}`.trim() || '-',
+    pageW / 2 + 10,
+    y + 16
+  );
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(70, 63, 53);
+  doc.text(booking.customerPhone || '-', m, y + 30);
+  if (booking.customerAddress) {
+    doc
+      .splitTextToSize(booking.customerAddress, pageW / 2 - m - 20)
+      .forEach((line, i) => doc.text(line, m, y + 42 + i * 12));
+  }
+  doc.text(`Plat: ${booking.vehiclePlateNumber || '-'}`, pageW / 2 + 10, y + 30);
+  doc.text(
+    `Ukuran: ${booking.vehicleSize || '-'}${booking.vehicleColor ? '  |  Warna: ' + booking.vehicleColor : ''}`,
+    pageW / 2 + 10,
+    y + 42
+  );
+
+  y += 74;
+
+  // ---- Service & schedule ----
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(110, 104, 92);
+  doc.text('LAYANAN', m, y);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.setTextColor(26, 24, 20);
+  doc.text(
+    `${booking.packageName || '-'}${booking.categoryName ? ' (' + booking.categoryName + ')' : ''}`,
+    m,
+    y + 16
+  );
+  let schedY = y + 30;
+  if (booking.productName) {
+    doc.setFontSize(9);
+    doc.setTextColor(70, 63, 53);
+    doc.text(`Produk: ${booking.productName}`, m, schedY);
+    schedY += 14;
+  }
+  doc.setFontSize(9);
+  doc.setTextColor(70, 63, 53);
+  doc.text(
+    `Jadwal: ${tanggal(booking.bookingDate)} | ${jam(booking.startTime)} WIB | ${
+      isHome ? 'Home Service' : 'Workshop'
+    }`,
+    m,
+    schedY
+  );
+  y = schedY + 20;
+
+  // ---- Line items ----
+  const serviceAmount = booking.servicePrice ?? booking.finalPrice ?? 0;
+  const travelAmount = booking.travelFee ?? 0;
+  const total = booking.finalPrice ?? serviceAmount + travelAmount;
+
+  const rows = [['Nilai Layanan', rupiah(serviceAmount)]];
+  if (travelAmount > 0) rows.push(['Uang Jalan Home Service', rupiah(travelAmount)]);
+
+  autoTable(doc, {
+    startY: y,
+    head: [['Keterangan', 'Jumlah']],
+    body: rows,
+    foot: [['Total', rupiah(total)]],
+    styles: { fontSize: 9, cellPadding: 6, textColor: [40, 37, 32] },
+    headStyles: { fillColor: [172, 63, 29], textColor: [255, 255, 255], fontStyle: 'bold' },
+    footStyles: { fillColor: [248, 242, 232], textColor: [26, 24, 20], fontStyle: 'bold' },
+    columnStyles: { 1: { halign: 'right' } },
+    margin: { left: m, right: m },
+  });
+
+  let after = doc.lastAutoTable.finalY + 20;
+
+  // ---- Payment status ----
+  const paid = Boolean(booking.isPaid);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(...(paid ? [46, 139, 87] : [193, 51, 42]));
+  doc.text(`Status Pembayaran: ${paid ? 'LUNAS' : 'BELUM LUNAS'}`, m, after);
+
+  const staffNames = (booking.assignedStaff || []).map((s) => s.fullName).join(', ');
+  if (staffNames) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(70, 63, 53);
+    doc.text(`Teknisi: ${staffNames}`, m, after + 16);
+    after += 16;
+  }
+
+  if (booking.notes) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(70, 63, 53);
+    const noteLines = doc.splitTextToSize(`Catatan: ${booking.notes}`, pageW - m * 2);
+    doc.text(noteLines, m, after + 16);
+  }
+
+  // ---- Footer ----
+  doc.setDrawColor(213, 201, 179);
+  doc.line(m, pageH - 60, pageW - m, pageH - 60);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(140, 133, 120);
+  doc.text('Terima kasih atas kepercayaan Anda. GLAZ.ID - Premium Auto Detail.', m, pageH - 44);
+  doc.text('Dokumen ini dibuat otomatis oleh sistem.', m, pageH - 32);
+
+  doc.save(`Invoice-${invoiceNo.replace(/\//g, '-')}.pdf`);
+}
+
 /** Format an integer as "Rp 1.234.567". */
 export const rupiah = (val) => {
   if (val === null || val === undefined || val === '') return 'Rp 0';

@@ -18,6 +18,7 @@ import {
   CheckCircle,
   RefreshCw,
   FileText,
+  Receipt,
   MapPin,
   ChevronLeft,
   ChevronRight,
@@ -30,7 +31,7 @@ import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Button from '../components/ui/Button';
 import ExportButtons from '../components/ui/ExportButtons';
 import { useToast } from '../components/ui/Toast';
-import { exportToExcel, exportToPdf, fileStamp, tanggal, jam, rupiah } from '../utils/exportUtils';
+import { exportToExcel, exportToPdf, generateBookingInvoice, fileStamp, tanggal, jam, rupiah } from '../utils/exportUtils';
 
 const STATUS_LABEL = {
   PENDING: 'Menunggu',
@@ -69,6 +70,7 @@ export default function BookingList() {
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
   const [exportBusy, setExportBusy] = useState('');
+  const [invoiceBusy, setInvoiceBusy] = useState(null);
 
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -226,6 +228,18 @@ export default function BookingList() {
       showToast('Gagal membuat file laporan', 'error');
     } finally {
       setExportBusy('');
+    }
+  };
+
+  const handleDownloadInvoice = async (booking) => {
+    setInvoiceBusy(booking.id);
+    try {
+      await generateBookingInvoice(booking);
+      showToast('Invoice berhasil diunduh', 'success');
+    } catch {
+      showToast('Gagal membuat invoice', 'error');
+    } finally {
+      setInvoiceBusy(null);
     }
   };
 
@@ -466,6 +480,15 @@ export default function BookingList() {
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
+                            onClick={() => handleDownloadInvoice(b)}
+                            disabled={invoiceBusy === b.id}
+                            className="p-1.5 rounded bg-card-bg border border-border hover:border-primary/60 text-primary hover:bg-primary/16 transition-colors cursor-pointer disabled:opacity-50"
+                            title="Unduh Invoice (PDF)"
+                          >
+                            <Receipt className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
                             onClick={() => {
                               setSelectedBooking(b);
                               setDetailModalOpen(true);
@@ -636,7 +659,16 @@ export default function BookingList() {
               </div>
             )}
 
-            <div className="flex justify-end pt-3 border-t border-border">
+            <div className="flex justify-end gap-2 pt-3 border-t border-border">
+              <Button
+                variant="outline"
+                size="sm"
+                icon={Receipt}
+                onClick={() => handleDownloadInvoice(selectedBooking)}
+                loading={invoiceBusy === selectedBooking.id}
+              >
+                Unduh Invoice
+              </Button>
               <Button variant="outline" size="sm" onClick={() => setDetailModalOpen(false)}>
                 Tutup
               </Button>

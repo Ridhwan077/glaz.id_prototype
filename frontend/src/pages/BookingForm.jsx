@@ -13,6 +13,7 @@ import {
   ArrowLeft,
   Loader2,
   Check,
+  Search,
 } from 'lucide-react';
 import { customerAPI, vehicleAPI, serviceAPI, staffAPI, bookingAPI, appSettingAPI } from '../services/api';
 import Button from '../components/ui/Button';
@@ -52,6 +53,13 @@ export default function BookingForm() {
 
   // Bookings already scheduled on the selected date (for clash detection)
   const [dayBookings, setDayBookings] = useState([]);
+
+  // Searchable customer picker (contains search)
+  const [customerQuery, setCustomerQuery] = useState('');
+  const [customerResults, setCustomerResults] = useState([]);
+  const [customerDropdownOpen, setCustomerDropdownOpen] = useState(false);
+  const [vehicleQuery, setVehicleQuery] = useState('');
+  const [vehicleDropdownOpen, setVehicleDropdownOpen] = useState(false);
 
   // Reference lists from DB
   const [customers, setCustomers] = useState([]);
@@ -238,9 +246,44 @@ export default function BookingForm() {
     };
   }, [formData.bookingDate]);
 
+  // Cari pelanggan terdaftar (logic contains) via endpoint pencarian backend.
+  useEffect(() => {
+    if (isNewCustomer) return;
+    const q = customerQuery.trim();
+    if (q === '') {
+      setCustomerResults(customers);
+      return;
+    }
+    const timer = setTimeout(() => {
+      customerAPI
+        .getAll({ search: q })
+        .then((res) => setCustomerResults(res.data || []))
+        .catch(() => {});
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [customerQuery, isNewCustomer, customers]);
+
+  // Sinkronkan tulisan pada kolom kendaraan dengan kendaraan yang terpilih.
+  useEffect(() => {
+    const v = vehicles.find((x) => x.id === formData.vehicleId);
+    if (v) setVehicleQuery(`${v.brand} ${v.model}`);
+  }, [vehicles, formData.vehicleId]);
+
   const handleCustomerChange = (cid) => {
     setFormData((prev) => ({ ...prev, customerId: cid }));
     loadVehiclesForCustomer(cid);
+  };
+
+  const handlePickCustomer = (c) => {
+    handleCustomerChange(c.id);
+    setCustomerQuery(c.name);
+    setCustomerDropdownOpen(false);
+  };
+
+  const handlePickVehicle = (v) => {
+    setFormData((prev) => ({ ...prev, vehicleId: v.id, newVehicleSize: v.size }));
+    setVehicleQuery(`${v.brand} ${v.model}`);
+    setVehicleDropdownOpen(false);
   };
 
   const handleStaffToggle = (id) => {
@@ -419,6 +462,14 @@ export default function BookingForm() {
     return list;
   })();
 
+  const vehicleResults = (() => {
+    const q = vehicleQuery.trim().toLowerCase();
+    if (q === '') return vehicles;
+    return vehicles.filter((v) =>
+      `${v.brand} ${v.model} ${v.plateNumber || ''}`.toLowerCase().includes(q)
+    );
+  })();
+
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       {/* Header */}
@@ -476,21 +527,59 @@ export default function BookingForm() {
           </div>
 
           {!isNewCustomer ? (
-            <div>
+            <div className="relative">
               <label className="block text-xs font-label font-medium text-text-secondary mb-1">
-                Pilih Pelanggan Terdaftar
+                Cari Pelanggan Terdaftar
               </label>
-              <select
-                value={formData.customerId}
-                onChange={(e) => handleCustomerChange(Number(e.target.value))}
-                className="w-full px-3 py-2.5 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
-              >
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} — {c.phone}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={customerQuery}
+                  onChange={(e) => {
+                    setCustomerQuery(e.target.value);
+                    setCustomerDropdownOpen(true);
+                  }}
+                  onFocus={() => setCustomerDropdownOpen(true)}
+                  placeholder="Ketik nama atau nomor HP pelanggan…"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
+                />
+              </div>
+
+              {(() => {
+                const sel = customers.find((c) => c.id === formData.customerId);
+                return sel ? (
+                  <p className="text-[11px] text-text-muted mt-1.5">
+                    Terpilih: <strong className="text-text-primary">{sel.name}</strong> — {sel.phone}
+                  </p>
+                ) : null;
+              })()}
+
+              {customerDropdownOpen && (
+                <>
+                  <div className="fixed inset-0 z-10" onClick={() => setCustomerDropdownOpen(false)} />
+                  <div className="absolute z-20 mt-1 w-full max-h-60 overflow-y-auto rounded-lg bg-card-bg border border-border shadow-lg">
+                    {customerResults.length === 0 ? (
+                      <div className="px-3 py-3 text-xs text-text-muted">
+                        Pelanggan tidak ditemukan. Pakai "+ Pelanggan Baru" bila belum terdaftar.
+                      </div>
+                    ) : (
+                      customerResults.map((c) => (
+                        <button
+                          type="button"
+                          key={c.id}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handlePickCustomer(c)}
+                          className="w-full text-left px-3 py-2 hover:bg-card-bg-alt border-b border-border/40 last:border-0 cursor-pointer"
+                        >
+                          <span className="block text-xs font-medium text-text-primary">{c.name}</span>
+                          <span className="block text-[11px] text-text-muted font-mono">{c.phone}</span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -556,7 +645,7 @@ export default function BookingForm() {
                       : 'bg-card-bg-alt text-text-secondary'
                   }`}
                 >
-                  Pilih Garasi
+                  Pilih Kendaraan
                 </button>
                 <button
                   type="button"
@@ -574,29 +663,64 @@ export default function BookingForm() {
           </div>
 
           {!isNewVehicle && vehicles.length > 0 ? (
-            <div>
+            <div className="relative">
               <label className="block text-xs font-label font-medium text-text-secondary mb-1">
                 Pilih Kendaraan Milik Pelanggan
               </label>
-              <select
-                value={formData.vehicleId}
-                onChange={(e) => {
-                  const vid = Number(e.target.value);
-                  const selV = vehicles.find((v) => v.id === vid);
-                  setFormData((prev) => ({
-                    ...prev,
-                    vehicleId: vid,
-                    newVehicleSize: selV ? selV.size : prev.newVehicleSize,
-                  }));
-                }}
-                className="w-full px-3 py-2.5 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
-              >
-                {vehicles.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.brand} {v.model} ({v.plateNumber || 'Tanpa Plat'}) — Ukuran {v.size}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={vehicleQuery}
+                  onChange={(e) => {
+                    setVehicleQuery(e.target.value);
+                    setVehicleDropdownOpen(true);
+                  }}
+                  onFocus={() => setVehicleDropdownOpen(true)}
+                  placeholder="Ketik merek, model, atau plat nomor…"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
+                />
+              </div>
+
+              {(() => {
+                const sel = vehicles.find((v) => v.id === formData.vehicleId);
+                return sel ? (
+                  <p className="text-[11px] text-text-muted mt-1.5">
+                    Terpilih: <strong className="text-text-primary">{sel.brand} {sel.model}</strong>{' '}
+                    ({sel.plateNumber || 'Tanpa Plat'}) — Ukuran {sel.size}
+                  </p>
+                ) : null;
+              })()}
+
+              {vehicleDropdownOpen && (
+                <>
+                  <div className="fixed inset-0 z-10" onClick={() => setVehicleDropdownOpen(false)} />
+                  <div className="absolute z-20 mt-1 w-full max-h-60 overflow-y-auto rounded-lg bg-card-bg border border-border shadow-lg">
+                    {vehicleResults.length === 0 ? (
+                      <div className="px-3 py-3 text-xs text-text-muted">
+                        Kendaraan tidak ditemukan.
+                      </div>
+                    ) : (
+                      vehicleResults.map((v) => (
+                        <button
+                          type="button"
+                          key={v.id}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handlePickVehicle(v)}
+                          className="w-full text-left px-3 py-2 hover:bg-card-bg-alt border-b border-border/40 last:border-0 cursor-pointer"
+                        >
+                          <span className="block text-xs font-medium text-text-primary">
+                            {v.brand} {v.model}
+                          </span>
+                          <span className="block text-[11px] text-text-muted font-mono">
+                            {v.plateNumber || 'Tanpa Plat'} — Ukuran {v.size}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

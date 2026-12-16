@@ -17,6 +17,7 @@ import StaffManagement from './pages/StaffManagement';
 import FinancePage from './pages/FinancePage';
 import RemindersPage from './pages/RemindersPage';
 import SettingsPage from './pages/SettingsPage';
+import PublicBooking from './pages/PublicBooking';
 import { Loader2 } from 'lucide-react';
 
 function ProtectedRoute({ children, ownerOnly = false, staffOnly = false }) {
@@ -61,6 +62,7 @@ export default function App() {
           <Routes>
             {/* Public Route */}
             <Route path="/login" element={<Login />} />
+            <Route path="/booking/publik" element={<PublicBooking />} />
 
             {/* Protected Routes */}
             <Route
