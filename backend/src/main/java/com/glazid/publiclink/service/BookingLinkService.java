@@ -186,6 +186,12 @@ public class BookingLinkService {
                 : request.getCustomerAddress())
                 : null;
 
+        ServicePackage selectedPackage = null;
+        if (request.getPackageId() != null) {
+            selectedPackage = servicePackageRepository.findById(request.getPackageId())
+                    .orElseThrow(() -> new IllegalArgumentException("Paket layanan tidak ditemukan dengan ID: " + request.getPackageId()));
+        }
+
         // 1. Save into staging queue `booking_requests` (does NOT touch `bookings`, `customers`, or `vehicles`)
         BookingRequestQueue queued = queueRepository.save(BookingRequestQueue.builder()
                 .customerName(request.getCustomerName().trim())
@@ -202,7 +208,10 @@ public class BookingLinkService {
                 .location(location)
                 .homeServiceAddress(homeAddress)
                 .serviceArea(request.getServiceArea() != null ? request.getServiceArea() : request.getCustomerArea())
-                .serviceRequest(request.getServiceRequest())
+                .servicePackage(selectedPackage)
+                .serviceRequest(request.getServiceRequest() != null && !request.getServiceRequest().isBlank()
+                        ? request.getServiceRequest().trim()
+                        : (selectedPackage != null ? selectedPackage.getName() : null))
                 .notes(request.getNotes())
                 .build());
 
@@ -215,6 +224,8 @@ public class BookingLinkService {
                 .customerName(queued.getCustomerName())
                 .vehicleInfo(queued.getVehicleBrand() + " " + queued.getVehicleModel() + " (" + queued.getVehicleSize().name() + ")")
                 .vehiclePlateNumber(queued.getVehiclePlateNumber())
+                .packageId(selectedPackage != null ? selectedPackage.getId() : null)
+                .packageName(selectedPackage != null ? selectedPackage.getName() : null)
                 .serviceRequest(queued.getServiceRequest())
                 .preferredDate(queued.getPreferredDate())
                 .preferredTime(queued.getPreferredTime())
@@ -249,8 +260,15 @@ public class BookingLinkService {
         BookingRequestQueue item = queueRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Antrean booking tidak ditemukan dengan ID: " + id));
 
-        ServicePackage pkg = servicePackageRepository.findById(request.getPackageId())
-                .orElseThrow(() -> new IllegalArgumentException("Paket layanan tidak ditemukan dengan ID: " + request.getPackageId()));
+        ServicePackage pkg;
+        if (request.getPackageId() != null) {
+            pkg = servicePackageRepository.findById(request.getPackageId())
+                    .orElseThrow(() -> new IllegalArgumentException("Paket layanan tidak ditemukan dengan ID: " + request.getPackageId()));
+        } else if (item.getServicePackage() != null) {
+            pkg = item.getServicePackage();
+        } else {
+            throw new IllegalArgumentException("Paket layanan wajib dipilih saat konfirmasi");
+        }
 
         // 1. Upsert Customer by unique phone
         String normalizedPhone = item.getCustomerPhone().trim();
@@ -489,6 +507,11 @@ public class BookingLinkService {
                 .location(q.getLocation().name())
                 .homeServiceAddress(q.getHomeServiceAddress())
                 .serviceArea(q.getServiceArea())
+                .packageId(q.getServicePackage() != null ? q.getServicePackage().getId() : null)
+                .packageName(q.getServicePackage() != null ? q.getServicePackage().getName() : null)
+                .categoryName(q.getServicePackage() != null && q.getServicePackage().getCategory() != null
+                        ? q.getServicePackage().getCategory().getName()
+                        : null)
                 .serviceRequest(q.getServiceRequest())
                 .notes(q.getNotes())
                 .createdAt(q.getCreatedAt())

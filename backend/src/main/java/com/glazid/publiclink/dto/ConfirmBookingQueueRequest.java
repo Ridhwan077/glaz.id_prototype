@@ -19,7 +19,7 @@ import java.util.List;
 @Builder
 public class ConfirmBookingQueueRequest {
 
-    @NotNull(message = "Paket layanan resmi wajib dipilih saat konfirmasi")
+    // Optional if customer already selected a package in the public form
     private Long packageId;
 
     // Optional overrides (defaults to customer's submitted values if null)
