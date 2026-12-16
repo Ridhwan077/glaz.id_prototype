@@ -37,5 +37,11 @@ public class StaffController {
     public ResponseEntity<StaffDto> updateStaff(@PathVariable Long id, @Valid @RequestBody StaffRequest request) {
         return ResponseEntity.ok(staffService.updateStaff(id, request));
     }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteStaff(@PathVariable Long id) {
+        staffService.deleteStaff(id);
+        return ResponseEntity.noContent().build();
+    }
 }
 

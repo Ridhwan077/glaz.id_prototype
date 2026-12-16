@@ -1,6 +1,8 @@
 package com.glazid.repository;
 
 import com.glazid.entity.Booking;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -50,4 +52,35 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
            "LOWER(b.vehicle.model) LIKE LOWER(CONCAT('%', :query, '%')) " +
            "ORDER BY b.bookingDate DESC, b.startTime ASC")
     List<Booking> searchBookings(@Param("query") String query);
+
+    @Query(value = "SELECT DISTINCT b FROM Booking b " +
+                   "LEFT JOIN b.assignedStaff bs " +
+                   "WHERE (:status IS NULL OR b.status = :status) " +
+                   "AND (:date IS NULL OR b.bookingDate = :date) " +
+                   "AND (:staffId IS NULL OR bs.staff.id = :staffId) " +
+                   "AND (:search IS NULL OR " +
+                   "  LOWER(b.customer.name) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
+                   "  LOWER(b.customer.phone) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
+                   "  LOWER(b.vehicle.plateNumber) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
+                   "  LOWER(b.vehicle.brand) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
+                   "  LOWER(b.vehicle.model) LIKE LOWER(CONCAT('%', :search, '%'))) " +
+                   "ORDER BY b.bookingDate DESC, b.startTime ASC",
+           countQuery = "SELECT COUNT(DISTINCT b.id) FROM Booking b " +
+                        "LEFT JOIN b.assignedStaff bs " +
+                        "WHERE (:status IS NULL OR b.status = :status) " +
+                        "AND (:date IS NULL OR b.bookingDate = :date) " +
+                        "AND (:staffId IS NULL OR bs.staff.id = :staffId) " +
+                        "AND (:search IS NULL OR " +
+                        "  LOWER(b.customer.name) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
+                        "  LOWER(b.customer.phone) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
+                        "  LOWER(b.vehicle.plateNumber) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
+                        "  LOWER(b.vehicle.brand) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
+                        "  LOWER(b.vehicle.model) LIKE LOWER(CONCAT('%', :search, '%')))")
+    Page<Booking> findFilteredBookings(
+            @Param("search") String search,
+            @Param("status") Booking.BookingStatus status,
+            @Param("date") LocalDate date,
+            @Param("staffId") Long staffId,
+            Pageable pageable
+    );
 }

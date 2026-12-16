@@ -24,11 +24,19 @@ public class BookingController {
     private final BookingService bookingService;
 
     @GetMapping
-    public ResponseEntity<List<BookingDto>> getAllBookings(
+    public ResponseEntity<?> getAllBookings(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String date,
-            @RequestParam(required = false) Long staffId) {
+            @RequestParam(required = false) Long staffId,
+            @RequestParam(required = false) Boolean paginated,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        if (Boolean.TRUE.equals(paginated) || page != null) {
+            int p = page != null ? page : 0;
+            int s = size != null ? size : 10;
+            return ResponseEntity.ok(bookingService.getPaginatedBookings(search, status, date, staffId, p, s));
+        }
         return ResponseEntity.ok(bookingService.getAllBookings(search, status, date, staffId));
     }
 

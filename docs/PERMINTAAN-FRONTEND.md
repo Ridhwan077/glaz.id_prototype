@@ -41,11 +41,17 @@ GET /api/public/booking-links/{token}
   *(Kode error yang mungkin muncul: `TOKEN_REQUIRED` (400), `LINK_NOT_FOUND` (404), `LINK_EXPIRED` (410).)*
 
 ### Yang Diminta di `PublicBooking.jsx`
-1. Tambahkan `useEffect` saat halaman dibuka untuk memanggil `GET /api/public/booking-links/{token}` (tampilkan indikator loading singkat selama validasi).
-2. Jika backend mengembalikan error (`400`, `404`, atau `410`):
-   - **Jangan merender form sama sekali.**
-   - Langsung tampilkan tampilan/kartu error dengan pesan yang sopan (bisa langsung menampilkan `err.response?.data?.message` dari backend disertai arahan menghubungi admin GLAZ.ID via WhatsApp untuk meminta tautan baru).
-3. *(Opsional)* Jika valid, sisa waktu `remainingSeconds` bisa ditampilkan sebagai informasi batas waktu pengisian form (30 menit).
+1. **Validasi Token Saat Halaman Dimuat**:
+   - Tambahkan `useEffect` saat halaman dibuka untuk memanggil `GET /api/public/booking-links/{token}` (tampilkan indikator loading singkat selama validasi).
+   - Jika backend mengembalikan error (`400`, `404`, atau `410`): **jangan merender form sama sekali** — langsung tampilkan tampilan/kartu error dengan pesan yang sopan (bisa langsung menampilkan `err.response?.data?.message` dari backend disertai arahan menghubungi admin GLAZ.ID via WhatsApp untuk meminta tautan baru).
+   - *(Opsional)* Jika valid, sisa waktu `remainingSeconds` bisa ditampilkan sebagai informasi batas waktu pengisian form (30 menit).
+2. **Tambahkan Input Pilihan Lokasi Layanan (`WORKSHOP` / `HOME_SERVICE`)**:
+   - Saat ini `PublicBooking.jsx` belum memiliki pilihan lokasi pengerjaan, sehingga backend terpaksa menebak otomatis dari ada/tidaknya `address`.
+   - Tambahkan input pilihan (radio button / select) untuk field **`location`** dengan nilai:
+     - `"WORKSHOP"` — *Datang ke Workshop / Studio GLAZ.ID*
+     - `"HOME_SERVICE"` — *Home Service (Teknisi datang ke lokasi pelanggan)*
+   - Jika pelanggan memilih **`HOME_SERVICE`**, tampilkan (dan wajibkan) field **`homeServiceAddress`** (atau tetap gunakan `address`) serta opsional `serviceArea` (kota/kecamatan). Jika memilih **`WORKSHOP`**, alamat pengerjaan boleh disembunyikan/opsional.
+   - Kirim field `location` (dan `homeServiceAddress` bila `HOME_SERVICE`) di body `POST /api/public/bookings?token={token}` — backend sudah langsung menerima dan menyimpannya ke `booking_requests`.
 
 ---
 
@@ -182,5 +188,6 @@ export const bookingQueueAPI = {
 | # | Prioritas | Aksi | Endpoint Backend |
 | :---: | :---: | :--- | :--- |
 | 1 | Tinggi | Validasi token saat `PublicBooking.jsx` dimuat; langsung tampilkan error sopan tanpa merender form jika token tidak valid/sudah dipakai/kadaluwarsa | `GET /api/public/booking-links/{token}` |
-| 2 | Tinggi | Tambah halaman / tab / placeholder **Antrean Booking Publik** di sisi Owner + aksi Konfirmasi (*auto-fill*) & Tolak | `GET /api/booking-requests`, `POST /api/booking-requests/{id}/confirm`, `DELETE /api/booking-requests/{id}` |
-| 3 | Tinggi | Tambah tombol **Buat Link Booking Publik** (salin URL 30 menit) di sisi Owner | `POST /api/booking-links`, `GET /api/booking-links/active` |
+| 2 | Tinggi | Tambah pilihan input lokasi layanan (`WORKSHOP` / `HOME_SERVICE`) + alamat pengerjaan kondisional di `PublicBooking.jsx` | `POST /api/public/bookings?token={token}` |
+| 3 | Tinggi | Tambah halaman / tab / placeholder **Antrean Booking Publik** di sisi Owner + aksi Konfirmasi (*auto-fill*) & Tolak | `GET /api/booking-requests`, `POST /api/booking-requests/{id}/confirm`, `DELETE /api/booking-requests/{id}` |
+| 4 | Tinggi | Tambah tombol **Buat Link Booking Publik** (salin URL 30 menit) di sisi Owner | `POST /api/booking-links`, `GET /api/booking-links/active` |

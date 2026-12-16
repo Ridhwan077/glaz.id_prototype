@@ -4,6 +4,8 @@ import com.glazid.dto.*;
 import com.glazid.entity.*;
 import com.glazid.repository.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -61,6 +63,42 @@ public class BookingService {
         }
 
         return bookings.stream().map(this::toDto).collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponseDto<BookingDto> getPaginatedBookings(
+            String search, String status, String date, Long staffId, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), 100);
+
+        String normalizedSearch = (search != null && !search.trim().isEmpty()) ? search.trim() : null;
+
+        Booking.BookingStatus parsedStatus = null;
+        if (status != null && !status.trim().isEmpty() && !status.equalsIgnoreCase("ALL")) {
+            try {
+                parsedStatus = Booking.BookingStatus.valueOf(status.trim().toUpperCase());
+            } catch (IllegalArgumentException ignored) {}
+        }
+
+        LocalDate parsedDate = null;
+        if (date != null && !date.trim().isEmpty()) {
+            parsedDate = LocalDate.parse(date.trim());
+        }
+
+        Page<Booking> bookingPage = bookingRepository.findFilteredBookings(
+                normalizedSearch, parsedStatus, parsedDate, staffId, PageRequest.of(safePage, safeSize));
+
+        List<BookingDto> content = bookingPage.getContent().stream()
+                .map(this::toDto)
+                .collect(Collectors.toList());
+
+        return PageResponseDto.<BookingDto>builder()
+                .content(content)
+                .page(bookingPage.getNumber())
+                .size(bookingPage.getSize())
+                .totalElements(bookingPage.getTotalElements())
+                .totalPages(bookingPage.getTotalPages())
+                .build();
     }
 
     @Transactional(readOnly = true)
