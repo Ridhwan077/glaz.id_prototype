@@ -8,6 +8,9 @@ import {
   Calendar,
   ArrowRight,
   Lock,
+  Clock,
+  Inbox,
+  Hand,
 } from 'lucide-react';
 import { dashboardAPI, bookingAPI } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
@@ -26,6 +29,11 @@ export default function StaffDashboard() {
   const [updatingId, setUpdatingId] = useState(null);
   const [selectedTask, setSelectedTask] = useState(null);
   const [confirmDoneTask, setConfirmDoneTask] = useState(null);
+
+  // Tugas tersedia (open pool)
+  const [openTasks, setOpenTasks] = useState([]);
+  const [openLoading, setOpenLoading] = useState(true);
+  const [claimId, setClaimId] = useState(null);
   const { showToast } = useToast();
 
   const fetchStaffData = useCallback(async () => {
@@ -56,6 +64,36 @@ export default function StaffDashboard() {
       active = false;
     };
   }, [showToast]);
+
+  const fetchOpenTasks = useCallback(async () => {
+    setOpenLoading(true);
+    try {
+      const res = await bookingAPI.getOpen();
+      setOpenTasks(res.data || []);
+    } catch {
+      showToast('Gagal memuat tugas tersedia', 'error');
+    } finally {
+      setOpenLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    fetchOpenTasks();
+  }, [fetchOpenTasks]);
+
+  const handleClaim = async (b) => {
+    setClaimId(b.id);
+    try {
+      await bookingAPI.claim(b.id);
+      showToast('Tugas berhasil diambil! Masuk ke daftar tugas Anda.', 'success');
+      await Promise.all([fetchOpenTasks(), fetchStaffData()]);
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Tidak bisa mengambil tugas ini.', 'error');
+      await fetchOpenTasks();
+    } finally {
+      setClaimId(null);
+    }
+  };
 
   const executeStatusUpdate = async (bookingId, newStatus) => {
     setUpdatingId(bookingId);
@@ -193,6 +231,91 @@ export default function StaffDashboard() {
             <BellRing className="w-6 h-6" />
           </div>
         </div>
+      </div>
+
+      {/* TUGAS TERSEDIA (open pool) */}
+      <div className="rounded-xl bg-card-bg border border-primary/30 overflow-hidden">
+        <div className="px-6 py-4 border-b border-border/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Inbox className="w-4 h-4 text-primary" />
+            <div>
+              <h2 className="text-sm font-heading font-bold text-text-primary">Tugas Tersedia</h2>
+              <p className="text-[11px] text-text-muted mt-0.5">
+                Pekerjaan yang belum ditugaskan owner — ambil untuk dikerjakan (siapa cepat).
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={fetchOpenTasks}
+            className="text-xs font-label font-semibold text-emerald-400 hover:text-emerald-300 self-start sm:self-auto cursor-pointer"
+          >
+            Muat Ulang
+          </button>
+        </div>
+
+        {openLoading ? (
+          <div className="py-10 flex justify-center">
+            <Loader2 className="w-6 h-6 text-emerald-500 animate-spin" />
+          </div>
+        ) : openTasks.length === 0 ? (
+          <div className="px-6 py-8 text-center text-xs text-text-muted">
+            Belum ada tugas tersedia saat ini.
+          </div>
+        ) : (
+          <div className="divide-y divide-border/50">
+            {openTasks.map((b) => {
+              const isHome = b.location === 'HOME_SERVICE';
+              return (
+                <div
+                  key={b.id}
+                  className="px-6 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs text-text-muted">#{b.id}</span>
+                      <span className="text-sm font-heading font-semibold text-text-primary">
+                        {b.packageName || '-'}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-label font-semibold border ${
+                          isHome
+                            ? 'bg-info/20 text-info border-info/45'
+                            : 'bg-card-bg-alt text-text-secondary border-border'
+                        }`}
+                      >
+                        {isHome ? 'Home Service' : 'Workshop'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-text-muted">
+                      <span className="flex items-center gap-1.5">
+                        <Clock className="w-3 h-3" />
+                        {b.bookingDate} • {b.startTime ? String(b.startTime).substring(0, 5) : '09:00'}
+                      </span>
+                      <span>{b.customerName}</span>
+                      <span>
+                        {b.vehicleBrand} {b.vehicleModel} ({b.vehicleSize})
+                      </span>
+                    </div>
+                    {isHome && b.homeServiceAddress && (
+                      <p className="text-[11px] text-text-muted truncate">{b.homeServiceAddress}</p>
+                    )}
+                  </div>
+                  <div className="flex-shrink-0">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      icon={Hand}
+                      loading={claimId === b.id}
+                      onClick={() => handleClaim(b)}
+                    >
+                      Ambil Tugas
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Assigned Tasks Today */}

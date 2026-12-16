@@ -11,6 +11,7 @@ import {
   LogOut,
   ChevronDown,
   BellRing,
+  Clock,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import GlazLogo from '../ui/GlazLogo';
@@ -41,6 +42,7 @@ export default function Sidebar({ isMobileOpen = false, onClose = () => {} }) {
     : [
         { label: 'Dashboard & Absensi', path: '/', icon: LayoutDashboard, exact: true },
         { label: 'Tugas Saya', path: '/my-tasks', icon: CalendarCheck },
+        { label: 'Absen Saya', path: '/my-attendance', icon: Clock },
         { label: 'Jadwal Saya', path: '/my-schedule', icon: Calendar },
         { label: 'Profil & Panduan', path: '/settings', icon: Settings },
       ];

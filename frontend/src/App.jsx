@@ -7,6 +7,7 @@ import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import StaffDashboard from './pages/StaffDashboard';
 import StaffTasks from './pages/StaffTasks';
+import StaffAttendance from './pages/StaffAttendance';
 import StaffSchedule from './pages/StaffSchedule';
 import BookingList from './pages/BookingList';
 import BookingForm from './pages/BookingForm';
@@ -85,6 +86,14 @@ export default function App() {
                 }
               />
               <Route
+                path="my-attendance"
+                element={
+                  <ProtectedRoute staffOnly>
+                    <StaffAttendance />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
                 path="my-schedule"
                 element={
                   <ProtectedRoute staffOnly>
@@ -115,6 +124,14 @@ export default function App() {
                 element={
                   <ProtectedRoute ownerOnly>
                     <BookingList />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="booking/:id/edit"
+                element={
+                  <ProtectedRoute ownerOnly>
+                    <BookingForm />
                   </ProtectedRoute>
                 }
               />
