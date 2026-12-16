@@ -1,15 +1,17 @@
 package com.glazid.publiclink.service;
 
+import com.glazid.dto.BookingDto;
 import com.glazid.dto.ServiceCategoryDto;
 import com.glazid.dto.ServicePackageDto;
 import com.glazid.entity.*;
-import com.glazid.publiclink.dto.BookingLinkResponse;
-import com.glazid.publiclink.dto.PublicBookingLinkStatusDto;
-import com.glazid.publiclink.dto.PublicBookingSubmitRequest;
-import com.glazid.publiclink.dto.PublicBookingSubmitResponse;
+import com.glazid.publiclink.dto.*;
 import com.glazid.publiclink.entity.BookingLink;
+import com.glazid.publiclink.entity.BookingRequestQueue;
 import com.glazid.publiclink.repository.BookingLinkRepository;
+import com.glazid.publiclink.repository.BookingRequestQueueRepository;
 import com.glazid.repository.*;
+import com.glazid.service.AppSettingService;
+import com.glazid.service.BookingService;
 import com.glazid.service.ServicePackageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +28,6 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Base64;
 import java.util.List;
-import java.util.Locale;
 import java.util.stream.Collectors;
 
 @Service
@@ -37,12 +38,17 @@ public class BookingLinkService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final BookingLinkRepository bookingLinkRepository;
+    private final BookingRequestQueueRepository queueRepository;
     private final UserRepository userRepository;
     private final CustomerRepository customerRepository;
     private final VehicleRepository vehicleRepository;
     private final ServicePackageRepository servicePackageRepository;
     private final PackagePriceRepository packagePriceRepository;
+    private final StaffRepository staffRepository;
     private final BookingRepository bookingRepository;
+    private final BookingStaffRepository bookingStaffRepository;
+    private final AppSettingService appSettingService;
+    private final BookingService bookingService;
     private final ServicePackageService servicePackageService;
 
     @Value("${app.public-link.frontend-base-url:http://localhost:5173}")
@@ -50,9 +56,6 @@ public class BookingLinkService {
 
     @Value("${app.public-link.expiry-minutes:30}")
     private int expiryMinutes;
-
-    @Value("${app.public-link.retention-hours:24}")
-    private int retentionHours;
 
     /**
      * Generate a new one-time expiring booking link (default 30 minutes).
@@ -76,7 +79,7 @@ public class BookingLinkService {
     }
 
     /**
-     * List currently active (unused and unexpired) links for Owner monitoring.
+     * List currently active (unexpired) links for Owner monitoring.
      */
     @Transactional(readOnly = true)
     public List<BookingLinkResponse> getActiveLinks() {
@@ -88,9 +91,10 @@ public class BookingLinkService {
     }
 
     /**
-     * Validate a public token and return remaining time + active service catalog for the customer form.
+     * Validate a public token before rendering the form.
+     * If expired, deletes the token immediately from DB and rejects with 410 Gone.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public PublicBookingLinkStatusDto getLinkStatus(String token) {
         BookingLink link = requireValidLink(token);
         LocalDateTime now = LocalDateTime.now();
@@ -115,7 +119,9 @@ public class BookingLinkService {
     }
 
     /**
-     * Consume a valid one-time token and create a PENDING booking ready for Owner assignment/pricing.
+     * Consume a valid one-time token:
+     * 1. Permanently deletes the token from `booking_links` so the link can never be accessed again.
+     * 2. Saves the raw submission into `booking_requests` queue (NOT into `bookings` yet).
      */
     @Transactional
     public PublicBookingSubmitResponse submitPublicBooking(String token, PublicBookingSubmitRequest request) {
@@ -134,16 +140,16 @@ public class BookingLinkService {
             throw new IllegalArgumentException("Model mobil wajib diisi");
         }
 
-        LocalDate bookingDate;
-        LocalTime startTime;
+        LocalDate preferredDate;
+        LocalTime preferredTime;
         try {
-            bookingDate = request.resolveBookingDate();
-            startTime = request.resolveStartTime();
+            preferredDate = request.resolveBookingDate();
+            preferredTime = request.resolveStartTime();
         } catch (Exception e) {
             throw new IllegalArgumentException("Format tanggal atau jam tidak valid");
         }
 
-        if (bookingDate.isBefore(LocalDate.now())) {
+        if (preferredDate.isBefore(LocalDate.now())) {
             throw new IllegalArgumentException("Tanggal booking tidak boleh sebelum hari ini");
         }
 
@@ -157,7 +163,6 @@ public class BookingLinkService {
             throw new IllegalArgumentException("Ukuran kendaraan harus S, M, L, atau XL");
         }
 
-        // Resolve location: explicit if provided, else HOME_SERVICE when address is filled, else WORKSHOP
         Booking.BookingLocation location;
         if (request.getLocation() != null && !request.getLocation().isBlank()) {
             try {
@@ -171,39 +176,97 @@ public class BookingLinkService {
             location = hasAddress ? Booking.BookingLocation.HOME_SERVICE : Booking.BookingLocation.WORKSHOP;
         }
 
-        // Resolve package: by packageId or matched from free-text serviceRequest
-        ServicePackage pkg = resolvePackage(request);
+        String plate = request.getVehiclePlateNumber() != null && !request.getVehiclePlateNumber().isBlank()
+                ? request.getVehiclePlateNumber().trim().toUpperCase()
+                : null;
 
-        // 1. Upsert Customer by unique phone (never expose existing data in response)
-        String normalizedPhone = request.getCustomerPhone().trim();
+        String homeAddress = location == Booking.BookingLocation.HOME_SERVICE
+                ? (request.getHomeServiceAddress() != null && !request.getHomeServiceAddress().isBlank()
+                ? request.getHomeServiceAddress().trim()
+                : request.getCustomerAddress())
+                : null;
+
+        // 1. Save into staging queue `booking_requests` (does NOT touch `bookings`, `customers`, or `vehicles`)
+        BookingRequestQueue queued = queueRepository.save(BookingRequestQueue.builder()
+                .customerName(request.getCustomerName().trim())
+                .customerPhone(request.getCustomerPhone().trim())
+                .customerAddress(request.getCustomerAddress())
+                .customerArea(request.getCustomerArea())
+                .vehicleBrand(request.getVehicleBrand().trim())
+                .vehicleModel(request.getVehicleModel().trim())
+                .vehicleSize(vehicleSize)
+                .vehiclePlateNumber(plate)
+                .vehicleColor(request.getVehicleColor())
+                .preferredDate(preferredDate)
+                .preferredTime(preferredTime)
+                .location(location)
+                .homeServiceAddress(homeAddress)
+                .serviceArea(request.getServiceArea() != null ? request.getServiceArea() : request.getCustomerArea())
+                .serviceRequest(request.getServiceRequest())
+                .notes(request.getNotes())
+                .build());
+
+        // 2. Permanently delete the consumed token from `booking_links`
+        bookingLinkRepository.delete(link);
+
+        return PublicBookingSubmitResponse.builder()
+                .queueId(queued.getId())
+                .status("QUEUED")
+                .customerName(queued.getCustomerName())
+                .vehicleInfo(queued.getVehicleBrand() + " " + queued.getVehicleModel() + " (" + queued.getVehicleSize().name() + ")")
+                .vehiclePlateNumber(queued.getVehiclePlateNumber())
+                .serviceRequest(queued.getServiceRequest())
+                .preferredDate(queued.getPreferredDate())
+                .preferredTime(queued.getPreferredTime())
+                .location(queued.getLocation().name())
+                .message("Permintaan booking Anda masuk ke antrean konfirmasi. Tim GLAZ.ID akan segera menghubungi Anda via WhatsApp.")
+                .build();
+    }
+
+    /**
+     * List all queued public booking requests waiting for Owner review.
+     */
+    @Transactional(readOnly = true)
+    public List<BookingQueueItemDto> getQueue() {
+        return queueRepository.findAllByOrderByCreatedAtDesc()
+                .stream()
+                .map(this::toQueueDto)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public BookingQueueItemDto getQueueItem(Long id) {
+        BookingRequestQueue item = queueRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Antrean booking tidak ditemukan dengan ID: " + id));
+        return toQueueDto(item);
+    }
+
+    /**
+     * Owner confirms a queued request -> creates official Customer, Vehicle, and Booking records.
+     */
+    @Transactional
+    public BookingDto confirmQueueItem(Long id, ConfirmBookingQueueRequest request, String username) {
+        BookingRequestQueue item = queueRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Antrean booking tidak ditemukan dengan ID: " + id));
+
+        ServicePackage pkg = servicePackageRepository.findById(request.getPackageId())
+                .orElseThrow(() -> new IllegalArgumentException("Paket layanan tidak ditemukan dengan ID: " + request.getPackageId()));
+
+        // 1. Upsert Customer by unique phone
+        String normalizedPhone = item.getCustomerPhone().trim();
         Customer customer = customerRepository.findByPhone(normalizedPhone).orElseGet(() ->
                 customerRepository.save(Customer.builder()
-                        .name(request.getCustomerName().trim())
+                        .name(item.getCustomerName())
                         .phone(normalizedPhone)
-                        .address(request.getCustomerAddress())
-                        .area(request.getCustomerArea())
+                        .address(item.getCustomerAddress())
+                        .area(item.getCustomerArea())
                         .build())
         );
 
-        boolean customerUpdated = false;
-        if ((customer.getAddress() == null || customer.getAddress().isBlank())
-                && request.getCustomerAddress() != null && !request.getCustomerAddress().isBlank()) {
-            customer.setAddress(request.getCustomerAddress().trim());
-            customerUpdated = true;
-        }
-        if ((customer.getArea() == null || customer.getArea().isBlank())
-                && request.getCustomerArea() != null && !request.getCustomerArea().isBlank()) {
-            customer.setArea(request.getCustomerArea().trim());
-            customerUpdated = true;
-        }
-        if (customerUpdated) {
-            customerRepository.save(customer);
-        }
-
-        // 2. Find existing vehicle by plate number for this customer, or create a new one
-        String plate = request.getVehiclePlateNumber() != null ? request.getVehiclePlateNumber().trim().toUpperCase() : null;
+        // 2. Find or create Vehicle
+        String plate = item.getVehiclePlateNumber();
         Vehicle vehicle = null;
-        if (plate != null && !plate.isEmpty()) {
+        if (plate != null && !plate.isBlank()) {
             vehicle = vehicleRepository.findByCustomerId(customer.getId()).stream()
                     .filter(v -> plate.equalsIgnoreCase(v.getPlateNumber()))
                     .findFirst()
@@ -212,37 +275,69 @@ public class BookingLinkService {
         if (vehicle == null) {
             vehicle = vehicleRepository.save(Vehicle.builder()
                     .customer(customer)
-                    .brand(request.getVehicleBrand().trim())
-                    .model(request.getVehicleModel().trim())
-                    .size(vehicleSize)
-                    .plateNumber(plate != null && !plate.isEmpty() ? plate : null)
-                    .color(request.getVehicleColor())
+                    .brand(item.getVehicleBrand())
+                    .model(item.getVehicleModel())
+                    .size(item.getVehicleSize())
+                    .plateNumber(plate)
+                    .color(item.getVehicleColor())
                     .build());
         }
 
-        // 3. Calculate standard price from pricelist (travel_fee = 0 until Owner enters distance_km / custom_price)
+        // 3. Pricing & travel fee
         Double standardPrice = packagePriceRepository
                 .findByServicePackageIdAndVehicleSize(pkg.getId(), vehicle.getSize())
                 .map(PackagePrice::getPrice)
                 .orElse(0.0);
 
+        boolean isCustom = request.getCustomPrice() != null && request.getCustomPrice() >= 0;
+        Double servicePrice = isCustom ? request.getCustomPrice() : standardPrice;
+
+        Booking.BookingLocation location = item.getLocation();
+        if (request.getLocation() != null && !request.getLocation().isBlank()) {
+            location = Booking.BookingLocation.valueOf(request.getLocation().trim().toUpperCase());
+        }
+
+        Double distanceKm = location == Booking.BookingLocation.HOME_SERVICE ? request.getDistanceKm() : null;
+        Double travelFee = 0.0;
+        if (location == Booking.BookingLocation.HOME_SERVICE) {
+            travelFee = request.getTravelFee() != null
+                    ? Math.max(0.0, request.getTravelFee())
+                    : appSettingService.calculateTravelFee(distanceKm);
+        }
+        Double totalPrice = servicePrice + travelFee;
+
+        Booking.BookingStatus bookingStatus = Booking.BookingStatus.SCHEDULED;
+        if (request.getStatus() != null && !request.getStatus().isBlank()) {
+            try {
+                bookingStatus = Booking.BookingStatus.valueOf(request.getStatus().trim().toUpperCase());
+            } catch (IllegalArgumentException ignored) {}
+        }
+
+        Double duration = request.getEstimatedDurationHours() != null && request.getEstimatedDurationHours() > 0
+                ? request.getEstimatedDurationHours()
+                : (pkg.getEstimatedDurationHours() != null ? pkg.getEstimatedDurationHours() : 3.0);
+
+        LocalDate bookingDate = request.getBookingDate() != null
+                ? request.getBookingDate()
+                : (item.getPreferredDate() != null ? item.getPreferredDate() : LocalDate.now());
+
+        LocalTime startTime = request.getStartTime() != null
+                ? request.getStartTime()
+                : (item.getPreferredTime() != null ? item.getPreferredTime() : LocalTime.of(9, 0));
+
         String homeAddress = location == Booking.BookingLocation.HOME_SERVICE
                 ? (request.getHomeServiceAddress() != null && !request.getHomeServiceAddress().isBlank()
                 ? request.getHomeServiceAddress().trim()
-                : request.getCustomerAddress())
+                : item.getHomeServiceAddress())
                 : null;
 
         String serviceArea = request.getServiceArea() != null && !request.getServiceArea().isBlank()
                 ? request.getServiceArea().trim()
-                : customer.getArea();
+                : item.getServiceArea();
 
-        StringBuilder noteBuilder = new StringBuilder("[Form Customer]");
-        if (request.getServiceRequest() != null && !request.getServiceRequest().isBlank()) {
-            noteBuilder.append(" Permintaan layanan: ").append(request.getServiceRequest().trim()).append(".");
-        }
-        if (request.getNotes() != null && !request.getNotes().isBlank()) {
-            noteBuilder.append(" Catatan: ").append(request.getNotes().trim());
-        }
+        String combinedNotes = request.getNotes() != null && !request.getNotes().isBlank()
+                ? request.getNotes().trim()
+                : buildCombinedNotes(item);
 
         Booking booking = bookingRepository.save(Booking.builder()
                 .customer(customer)
@@ -250,91 +345,62 @@ public class BookingLinkService {
                 .servicePackage(pkg)
                 .bookingDate(bookingDate)
                 .startTime(startTime)
-                .estimatedDurationHours(pkg.getEstimatedDurationHours() != null ? pkg.getEstimatedDurationHours() : 3.0)
+                .estimatedDurationHours(duration)
                 .location(location)
                 .homeServiceAddress(homeAddress)
                 .serviceArea(serviceArea)
-                .distanceKm(null)
+                .distanceKm(distanceKm)
                 .standardPrice(standardPrice)
-                .servicePrice(standardPrice)
-                .travelFee(0.0)
-                .totalPrice(standardPrice)
-                .isCustomPrice(false)
-                .status(Booking.BookingStatus.PENDING)
-                .notes(noteBuilder.toString())
+                .customPrice(isCustom ? request.getCustomPrice() : null)
+                .servicePrice(servicePrice)
+                .travelFee(travelFee)
+                .totalPrice(totalPrice)
+                .isCustomPrice(isCustom)
+                .customPriceReason(request.getCustomPriceReason())
+                .status(bookingStatus)
+                .notes(combinedNotes)
                 .build());
 
-        // 4. Mark one-time link as used immediately so it cannot be submitted twice
-        link.setUsedAt(LocalDateTime.now());
-        link.setBooking(booking);
-        bookingLinkRepository.save(link);
-
-        return PublicBookingSubmitResponse.builder()
-                .bookingId(booking.getId())
-                .status(booking.getStatus().name())
-                .customerName(request.getCustomerName().trim())
-                .vehicleInfo(vehicle.getBrand() + " " + vehicle.getModel() + " (" + vehicle.getSize().name() + ")")
-                .vehiclePlateNumber(vehicle.getPlateNumber())
-                .packageName(pkg.getName())
-                .bookingDate(booking.getBookingDate())
-                .startTime(booking.getStartTime())
-                .location(booking.getLocation().name())
-                .estimatedServicePrice(standardPrice)
-                .message("Pesanan berhasil dikirim! Admin GLAZ.ID akan segera mengonfirmasi jadwal dan teknisi Anda.")
-                .build();
-    }
-
-    /**
-     * Periodically deletes expired links older than retentionHours (default 24h)
-     * so records never accumulate while still allowing specific error messages within 24h.
-     */
-    @Scheduled(fixedRate = 600_000)
-    @Transactional
-    public void cleanupExpiredLinks() {
-        LocalDateTime cutoff = LocalDateTime.now().minusHours(retentionHours);
-        long deleted = bookingLinkRepository.deleteByExpiresAtBefore(cutoff);
-        if (deleted > 0) {
-            log.info("Auto-cleanup menghapus {} record booking_links yang sudah melewati batas retensi {} jam", deleted, retentionHours);
-        }
-    }
-
-    private ServicePackage resolvePackage(PublicBookingSubmitRequest request) {
-        if (request.getPackageId() != null) {
-            return servicePackageRepository.findById(request.getPackageId())
-                    .orElseThrow(() -> new IllegalArgumentException("Paket layanan tidak ditemukan"));
-        }
-
-        List<ServicePackage> allPackages = servicePackageRepository.findAll();
-        if (allPackages.isEmpty()) {
-            throw new IllegalArgumentException("Belum ada paket layanan aktif di sistem");
-        }
-
-        String text = request.getServiceRequest() != null
-                ? request.getServiceRequest().toLowerCase(Locale.ROOT)
-                : "";
-
-        if (!text.isBlank()) {
-            for (ServicePackage p : allPackages) {
-                String name = p.getName() != null ? p.getName().toLowerCase(Locale.ROOT) : "";
-                String cat = (p.getCategory() != null && p.getCategory().getName() != null)
-                        ? p.getCategory().getName().toLowerCase(Locale.ROOT)
-                        : "";
-                if (text.contains("ppf") && (name.contains("ppf") || cat.contains("ppf"))) return p;
-                if ((text.contains("kaca") || text.contains("film") || text.contains("tint"))
-                        && (name.contains("kaca") || cat.contains("window"))) return p;
-                if ((text.contains("cuci") || text.contains("maint"))
-                        && (name.contains("maint") || cat.contains("maint"))) return p;
-                if ((text.contains("detail") || text.contains("poles"))
-                        && (name.contains("detail") || cat.contains("detail"))) return p;
-                if (text.contains("plus") && name.contains("plus")) return p;
-                if (text.contains("coating") && (name.contains("coating") || cat.contains("coating"))) return p;
+        // 4. Assign staff if provided
+        if (request.getStaffIds() != null && !request.getStaffIds().isEmpty()) {
+            for (Long staffId : request.getStaffIds()) {
+                Staff staff = staffRepository.findById(staffId).orElse(null);
+                if (staff != null) {
+                    BookingStaff bs = bookingStaffRepository.save(BookingStaff.builder()
+                            .booking(booking)
+                            .staff(staff)
+                            .build());
+                    booking.getAssignedStaff().add(bs);
+                }
             }
         }
 
-        return allPackages.stream()
-                .filter(p -> Boolean.TRUE.equals(p.getIsActive()))
-                .findFirst()
-                .orElse(allPackages.get(0));
+        // 5. Permanently delete queue item now that it has moved to official `bookings`
+        queueRepository.delete(item);
+
+        return bookingService.toDto(booking);
+    }
+
+    /**
+     * Owner rejects / removes a queued request permanently without touching `bookings`.
+     */
+    @Transactional
+    public void rejectQueueItem(Long id) {
+        BookingRequestQueue item = queueRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Antrean booking tidak ditemukan dengan ID: " + id));
+        queueRepository.delete(item);
+    }
+
+    /**
+     * Periodically deletes all expired tokens from `booking_links` immediately after expiry.
+     */
+    @Scheduled(fixedRate = 300_000)
+    @Transactional
+    public void cleanupExpiredLinks() {
+        long deleted = bookingLinkRepository.deleteByExpiresAtBefore(LocalDateTime.now());
+        if (deleted > 0) {
+            log.info("Auto-cleanup menghapus {} token booking_links yang sudah kadaluwarsa", deleted);
+        }
     }
 
     private BookingLink requireValidLink(String token) {
@@ -350,18 +416,11 @@ public class BookingLinkService {
                 .orElseThrow(() -> new BookingLinkException(
                         HttpStatus.NOT_FOUND,
                         "LINK_NOT_FOUND",
-                        "Link booking tidak ditemukan atau sudah tidak berlaku."
+                        "Link booking tidak valid, sudah digunakan, atau sudah kadaluwarsa."
                 ));
 
-        if (link.getUsedAt() != null) {
-            throw new BookingLinkException(
-                    HttpStatus.GONE,
-                    "LINK_USED",
-                    "Pesanan dari link ini sudah dikonfirmasi sebelumnya."
-            );
-        }
-
         if (LocalDateTime.now().isAfter(link.getExpiresAt())) {
+            bookingLinkRepository.delete(link);
             throw new BookingLinkException(
                     HttpStatus.GONE,
                     "LINK_EXPIRED",
@@ -370,6 +429,17 @@ public class BookingLinkService {
         }
 
         return link;
+    }
+
+    private String buildCombinedNotes(BookingRequestQueue item) {
+        StringBuilder sb = new StringBuilder("[Konfirmasi Form Publik]");
+        if (item.getServiceRequest() != null && !item.getServiceRequest().isBlank()) {
+            sb.append(" Permintaan: ").append(item.getServiceRequest().trim()).append(".");
+        }
+        if (item.getNotes() != null && !item.getNotes().isBlank()) {
+            sb.append(" Catatan: ").append(item.getNotes().trim());
+        }
+        return sb.toString();
     }
 
     private String generateSecureToken() {
@@ -392,6 +462,29 @@ public class BookingLinkService {
                 .expiresInMinutes(expiryMinutes)
                 .expiresAt(link.getExpiresAt())
                 .createdAt(link.getCreatedAt())
+                .build();
+    }
+
+    private BookingQueueItemDto toQueueDto(BookingRequestQueue q) {
+        return BookingQueueItemDto.builder()
+                .id(q.getId())
+                .customerName(q.getCustomerName())
+                .customerPhone(q.getCustomerPhone())
+                .customerAddress(q.getCustomerAddress())
+                .customerArea(q.getCustomerArea())
+                .vehicleBrand(q.getVehicleBrand())
+                .vehicleModel(q.getVehicleModel())
+                .vehicleSize(q.getVehicleSize().name())
+                .vehiclePlateNumber(q.getVehiclePlateNumber())
+                .vehicleColor(q.getVehicleColor())
+                .preferredDate(q.getPreferredDate())
+                .preferredTime(q.getPreferredTime())
+                .location(q.getLocation().name())
+                .homeServiceAddress(q.getHomeServiceAddress())
+                .serviceArea(q.getServiceArea())
+                .serviceRequest(q.getServiceRequest())
+                .notes(q.getNotes())
+                .createdAt(q.getCreatedAt())
                 .build();
     }
 }

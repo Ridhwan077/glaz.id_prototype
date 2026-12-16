@@ -20,6 +20,7 @@ USE `glazid`;
 -- ----------------------------------------------------------------------------
 -- Drop existing tables (reverse dependency order)
 -- ----------------------------------------------------------------------------
+DROP TABLE IF EXISTS `booking_requests`;
 DROP TABLE IF EXISTS `booking_links`;
 DROP TABLE IF EXISTS `forecast_logs`;
 DROP TABLE IF EXISTS `staff_attendance`;
@@ -337,6 +338,33 @@ CREATE TABLE `booking_links` (
   KEY `fk_booking_links_user` (`created_by`),
   CONSTRAINT `fk_booking_links_booking` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_booking_links_user` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------------------------
+-- 16. Table: booking_requests (NEW - staging queue for public customer bookings before Owner confirmation)
+-- ----------------------------------------------------------------------------
+CREATE TABLE `booking_requests` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `customer_name` VARCHAR(150) NOT NULL,
+  `customer_phone` VARCHAR(50) NOT NULL,
+  `customer_address` TEXT NULL,
+  `customer_area` VARCHAR(100) NULL,
+  `vehicle_brand` VARCHAR(100) NOT NULL,
+  `vehicle_model` VARCHAR(100) NOT NULL,
+  `vehicle_size` ENUM('S', 'M', 'L', 'XL') NOT NULL DEFAULT 'M',
+  `vehicle_plate_number` VARCHAR(50) NULL,
+  `vehicle_color` VARCHAR(50) NULL,
+  `preferred_date` DATE NULL,
+  `preferred_time` TIME NULL,
+  `location` ENUM('WORKSHOP', 'HOME_SERVICE') NOT NULL DEFAULT 'WORKSHOP',
+  `home_service_address` TEXT NULL,
+  `service_area` VARCHAR(100) NULL,
+  `service_request` TEXT NULL COMMENT 'Permintaan layanan teks bebas dari form customer',
+  `notes` TEXT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_booking_requests_created_at` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================
