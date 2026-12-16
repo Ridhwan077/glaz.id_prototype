@@ -145,3 +145,9 @@ export const publicBookingAPI = {
   submit: (token, data) =>
     api.post('/public/bookings', data, { params: token ? { token } : {} }),
 };
+
+// Generate & kelola link booking sekali pakai untuk customer (owner)
+export const bookingLinkAPI = {
+  create: () => api.post('/booking-links'),
+  getActive: () => api.get('/booking-links/active'),
+};

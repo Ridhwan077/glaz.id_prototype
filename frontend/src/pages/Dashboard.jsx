@@ -15,8 +15,11 @@ import {
   MapPin,
   ShieldCheck,
   Check,
+  Link2,
+  Copy,
+  MessageCircle,
 } from 'lucide-react';
-import { dashboardAPI, financeAPI } from '../services/api';
+import { dashboardAPI, financeAPI, bookingLinkAPI } from '../services/api';
 import LicensePlate from '../components/ui/LicensePlate';
 import Modal from '../components/ui/Modal';
 import Button from '../components/ui/Button';
@@ -28,6 +31,12 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [expenseSubmitting, setExpenseSubmitting] = useState(false);
+
+  // Generate link booking untuk customer
+  const [linkModalOpen, setLinkModalOpen] = useState(false);
+  const [bookingLink, setBookingLink] = useState(null);
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [expenseForm, setExpenseForm] = useState({
     amount: '',
     category: 'Operasional',
@@ -81,6 +90,36 @@ export default function Dashboard() {
     }
   };
 
+  const handleGenerateLink = async () => {
+    setLinkBusy(true);
+    try {
+      const res = await bookingLinkAPI.create();
+      const link = res.data || {};
+      const url =
+        link.publicUrl ||
+        `${window.location.origin}${link.publicPath || `/booking/publik?token=${link.token || ''}`}`;
+      setBookingLink({ ...link, url });
+      setLinkCopied(false);
+      setLinkModalOpen(true);
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Gagal membuat link booking', 'error');
+    } finally {
+      setLinkBusy(false);
+    }
+  };
+
+  const handleCopyLink = async () => {
+    if (!bookingLink?.url) return;
+    try {
+      await navigator.clipboard.writeText(bookingLink.url);
+      setLinkCopied(true);
+      showToast('Link disalin ke clipboard', 'success');
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      showToast('Gagal menyalin otomatis — silakan salin manual.', 'warning');
+    }
+  };
+
   const formatRupiah = (val) => {
     if (val === undefined || val === null) return 'Rp 0';
     return 'Rp ' + Number(val).toLocaleString('id-ID');
@@ -128,6 +167,20 @@ export default function Dashboard() {
           >
             <Receipt className="w-4 h-4 text-text-secondary" />
             <span>Catat Pengeluaran</span>
+          </button>
+
+          <button
+            onClick={handleGenerateLink}
+            disabled={linkBusy}
+            title="Buat link formulir booking untuk customer"
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-card-bg-alt hover:bg-card-bg border border-border-light text-xs font-label font-semibold text-text-primary transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {linkBusy ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Link2 className="w-4 h-4 text-text-secondary" />
+            )}
+            <span>Link Booking</span>
           </button>
 
           <Link
@@ -511,6 +564,63 @@ export default function Dashboard() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={linkModalOpen}
+        onClose={() => setLinkModalOpen(false)}
+        title="Link Booking untuk Customer"
+        subtitle="Kirim link ini ke customer agar mereka mengisi form booking sendiri."
+        maxWidth="max-w-lg"
+      >
+        <div className="space-y-4 text-xs">
+          <div className="p-3 rounded-lg bg-card-bg-alt border border-border space-y-1.5">
+            <span className="text-text-muted text-[11px] block">Tautan formulir:</span>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                readOnly
+                value={bookingLink?.url || ''}
+                onFocus={(e) => e.target.select()}
+                className="flex-1 px-3 py-2 rounded-lg bg-input-bg border border-input-border text-[11px] font-mono text-text-primary focus:outline-none"
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                icon={linkCopied ? Check : Copy}
+                onClick={handleCopyLink}
+              >
+                {linkCopied ? 'Tersalin' : 'Salin'}
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-2 text-[11px] text-text-muted leading-relaxed">
+            <Clock className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
+            <span>
+              Berlaku {bookingLink?.expiresInMinutes || 0} menit dan hanya bisa dipakai sekali.
+              {bookingLink?.expiresAt && (
+                <> Kedaluwarsa: {new Date(bookingLink.expiresAt).toLocaleString('id-ID')}.</>
+              )}
+            </span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:justify-end gap-2 pt-3 border-t border-border">
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(
+                `Halo! Silakan isi formulir booking GLAZ.ID melalui tautan berikut: ${bookingLink?.url || ''}`
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-500/45 text-emerald-500 hover:bg-emerald-500/16 text-xs font-label font-semibold transition-colors"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              Bagikan via WhatsApp
+            </a>
+            <Button variant="outline" size="sm" onClick={() => setLinkModalOpen(false)}>
+              Tutup
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );
