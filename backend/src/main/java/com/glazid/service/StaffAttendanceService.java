@@ -27,7 +27,12 @@ public class StaffAttendanceService {
     private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
-    public List<StaffAttendanceDto> getAttendanceForCaller(LocalDate date, Long requestedStaffId, String username) {
+    public List<StaffAttendanceDto> getAttendanceForCaller(
+            LocalDate date, LocalDate from, LocalDate to, Long requestedStaffId, String username) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new IllegalArgumentException("Tanggal 'from' tidak boleh lebih besar dari tanggal 'to'");
+        }
+
         if (username != null) {
             User user = userRepository.findByUsername(username).orElse(null);
             if (user != null && user.getRole() == User.Role.STAFF) {
@@ -36,6 +41,13 @@ public class StaffAttendanceService {
                 if (requestedStaffId != null && !requestedStaffId.equals(ownStaff.getId())) {
                     throw new AccessDeniedException("Anda tidak memiliki akses ke absensi staf lain");
                 }
+                if (from != null && to != null) {
+                    return attendanceRepository
+                            .findByStaffIdAndAttendanceDateBetweenOrderByAttendanceDateDesc(ownStaff.getId(), from, to)
+                            .stream()
+                            .map(this::toDto)
+                            .collect(Collectors.toList());
+                }
                 if (date != null) {
                     return attendanceRepository.findByStaffIdAndAttendanceDate(ownStaff.getId(), date)
                             .map(a -> List.of(toDto(a)))
@@ -43,6 +55,14 @@ public class StaffAttendanceService {
                 }
                 return getAttendanceByStaff(ownStaff.getId());
             }
+        }
+
+        if (from != null && to != null) {
+            List<StaffAttendance> range = requestedStaffId != null
+                    ? attendanceRepository.findByStaffIdAndAttendanceDateBetweenOrderByAttendanceDateDesc(
+                            requestedStaffId, from, to)
+                    : attendanceRepository.findByAttendanceDateBetweenOrderByAttendanceDateDescCheckInAtAsc(from, to);
+            return range.stream().map(this::toDto).collect(Collectors.toList());
         }
 
         if (requestedStaffId != null) {
