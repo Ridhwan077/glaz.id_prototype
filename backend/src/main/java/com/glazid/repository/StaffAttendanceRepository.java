@@ -16,4 +16,10 @@ public interface StaffAttendanceRepository extends JpaRepository<StaffAttendance
     List<StaffAttendance> findByAttendanceDateOrderByCheckInAtAsc(LocalDate attendanceDate);
 
     List<StaffAttendance> findByStaffIdOrderByAttendanceDateDesc(Long staffId);
+
+    List<StaffAttendance> findByAttendanceDateBetweenOrderByAttendanceDateDescCheckInAtAsc(
+            LocalDate from, LocalDate to);
+
+    List<StaffAttendance> findByStaffIdAndAttendanceDateBetweenOrderByAttendanceDateDesc(
+            Long staffId, LocalDate from, LocalDate to);
 }
