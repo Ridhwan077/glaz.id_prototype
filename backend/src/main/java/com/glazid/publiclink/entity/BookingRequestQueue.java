@@ -1,6 +1,7 @@
 package com.glazid.publiclink.entity;
 
 import com.glazid.entity.Booking;
+import com.glazid.entity.ServicePackage;
 import com.glazid.entity.Vehicle;
 import jakarta.persistence.*;
 import lombok.*;
@@ -70,6 +71,10 @@ public class BookingRequestQueue {
 
     @Column(name = "service_area", length = 100)
     private String serviceArea;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "package_id")
+    private ServicePackage servicePackage;
 
     @Column(name = "service_request")
     private String serviceRequest;

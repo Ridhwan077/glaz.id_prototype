@@ -1,11 +1,9 @@
 package com.glazid.repository;
 
 import com.glazid.entity.Booking;
-import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -93,7 +91,6 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
            "ORDER BY b.bookingDate ASC, b.startTime ASC")
     List<Booking> findOpenBookings();
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT b FROM Booking b WHERE b.id = :id")
+    @Query(value = "SELECT * FROM bookings WHERE id = :id FOR UPDATE", nativeQuery = true)
     Optional<Booking> findByIdForUpdate(@Param("id") Long id);
 }
