@@ -64,6 +64,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/services/**").hasRole("OWNER")
                         .requestMatchers(HttpMethod.DELETE, "/api/services/**").hasRole("OWNER")
                         .requestMatchers(HttpMethod.GET, "/api/bookings/calendar").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.POST, "/api/bookings/*/claim").hasRole("STAFF")
                         .requestMatchers(HttpMethod.POST, "/api/bookings/**").hasRole("OWNER")
                         .requestMatchers(HttpMethod.PUT, "/api/bookings/**").hasRole("OWNER")
                         .requestMatchers(HttpMethod.DELETE, "/api/bookings/**").hasRole("OWNER")

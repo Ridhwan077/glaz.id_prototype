@@ -51,6 +51,11 @@ public class BookingController {
         return ResponseEntity.ok(bookingService.getBookingsBetweenDates(start, end));
     }
 
+    @GetMapping("/open")
+    public ResponseEntity<List<BookingDto>> getOpenBookings() {
+        return ResponseEntity.ok(bookingService.getOpenBookings());
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<BookingDto> getBookingById(@PathVariable Long id, Authentication authentication) {
         String username = authentication != null ? authentication.getName() : null;
@@ -79,6 +84,14 @@ public class BookingController {
             Authentication authentication) {
         String username = authentication != null ? authentication.getName() : "system";
         return ResponseEntity.ok(bookingService.updateStatus(id, request.getStatus(), username));
+    }
+
+    @PostMapping("/{id}/claim")
+    public ResponseEntity<BookingDto> claimBooking(
+            @PathVariable Long id,
+            Authentication authentication) {
+        String username = authentication != null ? authentication.getName() : null;
+        return ResponseEntity.ok(bookingService.claimBooking(id, username));
     }
 
     @PostMapping("/{id}/reschedule")
