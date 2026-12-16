@@ -6,9 +6,11 @@ import com.glazid.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -106,6 +108,62 @@ public class BookingService {
     public List<BookingDto> getBookingsBetweenDates(LocalDate start, LocalDate end) {
         return bookingRepository.findByBookingDateBetweenOrderByBookingDateAscStartTimeAsc(start, end)
                 .stream().map(this::toDto).collect(Collectors.toList());
+    }
+
+    /**
+     * Open Pool: returns active (PENDING / SCHEDULED) bookings that have no assigned technician yet.
+     */
+    @Transactional(readOnly = true)
+    public List<BookingDto> getOpenBookings() {
+        return bookingRepository.findOpenBookings().stream()
+                .map(this::toDto)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Open Pool Claim: atomically assigns the authenticated STAFF user to an unassigned booking.
+     * Uses PESSIMISTIC_WRITE (SELECT ... FOR UPDATE) to prevent double-claim race conditions.
+     */
+    @Transactional
+    public BookingDto claimBooking(Long bookingId, String username) {
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new AccessDeniedException("User tidak ditemukan"));
+        if (user.getRole() != User.Role.STAFF) {
+            throw new AccessDeniedException("Hanya akun staf teknisi yang dapat mengambil pekerjaan dari open pool");
+        }
+        Staff staff = staffRepository.findByUserId(user.getId())
+                .orElseThrow(() -> new AccessDeniedException("Profil staf tidak ditemukan untuk akun Anda"));
+        if (!Boolean.TRUE.equals(staff.getIsActive())) {
+            throw new AccessDeniedException("Akun staf tidak aktif");
+        }
+
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Booking tidak ditemukan dengan ID: " + bookingId));
+
+        if (booking.getStatus() != Booking.BookingStatus.PENDING
+                && booking.getStatus() != Booking.BookingStatus.SCHEDULED) {
+            throw new IllegalArgumentException(
+                    "Booking dengan status " + booking.getStatus().name() + " tidak dapat diambil dari open pool");
+        }
+
+        if (booking.getAssignedStaff() != null && !booking.getAssignedStaff().isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Pekerjaan ini sudah diambil oleh teknisi lain");
+        }
+
+        BookingStaff assignment = bookingStaffRepository.save(BookingStaff.builder()
+                .booking(booking)
+                .staff(staff)
+                .build());
+        booking.getAssignedStaff().add(assignment);
+
+        if (booking.getStatus() == Booking.BookingStatus.PENDING) {
+            booking.setStatus(Booking.BookingStatus.SCHEDULED);
+        }
+
+        Booking saved = bookingRepository.save(booking);
+        return toDto(saved);
     }
 
     /**
