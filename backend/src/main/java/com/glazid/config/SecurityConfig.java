@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -43,9 +44,31 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // Public endpoints
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/public/**").permitAll()
                         .requestMatchers("/error").permitAll()
+
+                        // Anti-BFLA: Owner-only administrative & financial endpoints
+                        .requestMatchers("/api/finance/**").hasRole("OWNER")
+                        .requestMatchers("/api/settings/**").hasRole("OWNER")
+                        .requestMatchers("/api/reminders/**").hasRole("OWNER")
+                        .requestMatchers("/api/ai/**").hasRole("OWNER")
+                        .requestMatchers("/api/booking-links/**").hasRole("OWNER")
+                        .requestMatchers("/api/booking-requests/**").hasRole("OWNER")
+                        .requestMatchers("/api/staff/**").hasRole("OWNER")
+                        .requestMatchers("/api/customers/**").hasRole("OWNER")
+                        .requestMatchers("/api/vehicles/**").hasRole("OWNER")
+                        .requestMatchers("/api/dashboard/owner").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.POST, "/api/services/**").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.PUT, "/api/services/**").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.DELETE, "/api/services/**").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.GET, "/api/bookings/calendar").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.POST, "/api/bookings/**").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.PUT, "/api/bookings/**").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.DELETE, "/api/bookings/**").hasRole("OWNER")
+
+                        // Remaining operational endpoints (OWNER & STAFF; object-level anti-BOLA enforced in services)
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll()
                 )

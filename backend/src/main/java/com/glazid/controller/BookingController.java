@@ -24,12 +24,24 @@ public class BookingController {
     private final BookingService bookingService;
 
     @GetMapping
-    public ResponseEntity<List<BookingDto>> getAllBookings(
+    public ResponseEntity<?> getAllBookings(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String date,
-            @RequestParam(required = false) Long staffId) {
-        return ResponseEntity.ok(bookingService.getAllBookings(search, status, date, staffId));
+            @RequestParam(required = false) Long staffId,
+            @RequestParam(required = false) Boolean paginated,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            Authentication authentication) {
+        String username = authentication != null ? authentication.getName() : null;
+        Long effectiveStaffId = bookingService.resolveStaffScopeForCaller(username, staffId);
+
+        if (Boolean.TRUE.equals(paginated) || page != null) {
+            int p = page != null ? page : 0;
+            int s = size != null ? size : 10;
+            return ResponseEntity.ok(bookingService.getPaginatedBookings(search, status, date, effectiveStaffId, p, s));
+        }
+        return ResponseEntity.ok(bookingService.getAllBookings(search, status, date, effectiveStaffId));
     }
 
     @GetMapping("/calendar")
@@ -40,8 +52,9 @@ public class BookingController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<BookingDto> getBookingById(@PathVariable Long id) {
-        return ResponseEntity.ok(bookingService.getBookingById(id));
+    public ResponseEntity<BookingDto> getBookingById(@PathVariable Long id, Authentication authentication) {
+        String username = authentication != null ? authentication.getName() : null;
+        return ResponseEntity.ok(bookingService.getBookingById(id, username));
     }
 
     @PostMapping

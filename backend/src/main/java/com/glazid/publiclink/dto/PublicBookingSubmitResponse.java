@@ -9,23 +9,22 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 
 /**
- * Safe booking confirmation summary returned to customer after submitting a public link.
- * Does not expose any existing internal customer history.
+ * Safe confirmation response returned to customer after submitting a public link.
+ * Request is placed in the Owner's queue (booking_requests) until confirmed.
  */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class PublicBookingSubmitResponse {
-    private Long bookingId;
+    private Long queueId;
     private String status;
     private String customerName;
     private String vehicleInfo;
     private String vehiclePlateNumber;
-    private String packageName;
-    private LocalDate bookingDate;
-    private LocalTime startTime;
+    private String serviceRequest;
+    private LocalDate preferredDate;
+    private LocalTime preferredTime;
     private String location;
-    private Double estimatedServicePrice;
     private String message;
 }
