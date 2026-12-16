@@ -6,6 +6,7 @@ import com.glazid.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -107,11 +108,39 @@ public class BookingService {
                 .stream().map(this::toDto).collect(Collectors.toList());
     }
 
+    /**
+     * Anti-BOLA: If caller is STAFF, enforce that they can only query bookings assigned to themselves.
+     */
     @Transactional(readOnly = true)
-    public BookingDto getBookingById(Long id) {
+    public Long resolveStaffScopeForCaller(String username, Long requestedStaffId) {
+        if (username == null) {
+            return requestedStaffId;
+        }
+        User user = userRepository.findByUsername(username).orElse(null);
+        if (user == null || user.getRole() != User.Role.STAFF) {
+            return requestedStaffId;
+        }
+        Long ownStaffId = user.getStaff() != null ? user.getStaff().getId() : null;
+        if (ownStaffId == null) {
+            throw new AccessDeniedException("Profil staf tidak ditemukan untuk akun Anda");
+        }
+        if (requestedStaffId != null && !requestedStaffId.equals(ownStaffId)) {
+            throw new AccessDeniedException("Anda tidak memiliki akses ke jadwal atau tugas staf lain");
+        }
+        return ownStaffId;
+    }
+
+    @Transactional(readOnly = true)
+    public BookingDto getBookingById(Long id, String username) {
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Booking tidak ditemukan dengan ID: " + id));
+        verifyStaffBookingAccess(booking, username, "Anda tidak memiliki akses ke detail booking ini");
         return toDto(booking);
+    }
+
+    @Transactional(readOnly = true)
+    public BookingDto getBookingById(Long id) {
+        return getBookingById(id, null);
     }
 
     @Transactional
@@ -297,11 +326,19 @@ public class BookingService {
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Booking tidak ditemukan dengan ID: " + id));
 
+        // Anti-BOLA: STAFF can only update status of bookings assigned to them
+        verifyStaffBookingAccess(booking, username, "Anda hanya dapat mengubah status booking yang ditugaskan kepada Anda");
+
         Booking.BookingStatus newStatus;
         try {
             newStatus = Booking.BookingStatus.valueOf(newStatusStr.toUpperCase());
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("Status tidak valid: " + newStatusStr);
+        }
+
+        // Prevent STAFF from cancelling bookings
+        if (newStatus == Booking.BookingStatus.CANCELLED && isStaffUser(username)) {
+            throw new AccessDeniedException("Hanya Owner yang dapat membatalkan booking");
         }
 
         // RULE: Require at least 1 assigned technician before moving to DONE
@@ -382,6 +419,27 @@ public class BookingService {
 
         // 3. Delete the booking entity
         bookingRepository.delete(booking);
+    }
+
+    private boolean isStaffUser(String username) {
+        if (username == null) return false;
+        return userRepository.findByUsername(username)
+                .map(u -> u.getRole() == User.Role.STAFF)
+                .orElse(false);
+    }
+
+    private void verifyStaffBookingAccess(Booking booking, String username, String errorMessage) {
+        if (username == null) return;
+        User user = userRepository.findByUsername(username).orElse(null);
+        if (user == null || user.getRole() != User.Role.STAFF) {
+            return;
+        }
+        Long ownStaffId = user.getStaff() != null ? user.getStaff().getId() : null;
+        boolean assigned = ownStaffId != null && booking.getAssignedStaff().stream()
+                .anyMatch(bs -> bs.getStaff().getId().equals(ownStaffId));
+        if (!assigned) {
+            throw new AccessDeniedException(errorMessage);
+        }
     }
 
     private void assignStaffToBooking(Booking booking, List<Long> staffIds) {

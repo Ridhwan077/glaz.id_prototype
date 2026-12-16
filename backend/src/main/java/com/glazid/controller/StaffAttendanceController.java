@@ -22,11 +22,10 @@ public class StaffAttendanceController {
     @GetMapping
     public ResponseEntity<List<StaffAttendanceDto>> getAttendance(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-            @RequestParam(required = false) Long staffId) {
-        if (staffId != null) {
-            return ResponseEntity.ok(attendanceService.getAttendanceByStaff(staffId));
-        }
-        return ResponseEntity.ok(attendanceService.getAttendanceByDate(date));
+            @RequestParam(required = false) Long staffId,
+            Authentication authentication) {
+        String username = authentication != null ? authentication.getName() : null;
+        return ResponseEntity.ok(attendanceService.getAttendanceForCaller(date, staffId, username));
     }
 
     @PostMapping("/check-in")
