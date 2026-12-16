@@ -319,8 +319,8 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* 2. OPERATIONAL SUMMARY (4 CARDS) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 2. OPERATIONAL SUMMARY (4 CARDS) — horizontal scroll di HP agar panel penting tetap tinggi di layar */}
+      <div className="flex gap-4 overflow-x-auto pb-2 snap-x [&>*]:min-w-[260px] [&>*]:snap-start sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:overflow-visible sm:pb-0 sm:[&>*]:min-w-0">
         {/* Card 1: BOOKING HARI INI */}
         <div className="p-5 rounded-xl bg-card-bg-alt/90 border border-border/80 relative overflow-hidden flex flex-col justify-between">
           <div className="flex items-center justify-between">
