@@ -16,7 +16,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import GlazLogo from '../ui/GlazLogo';
 import { useState } from 'react';
 
-export default function Sidebar() {
+export default function Sidebar({ isMobileOpen = false, onClose = () => {} }) {
   const { user, logout, isOwner } = useAuth();
   const navigate = useNavigate();
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -46,7 +46,21 @@ export default function Sidebar() {
       ];
 
   return (
-    <aside className="w-64 bg-sidebar-bg border-r border-border flex flex-col h-screen sticky top-0 flex-shrink-0 select-none">
+    <>
+      {/* Dim backdrop for the mobile drawer */}
+      <div
+        onClick={onClose}
+        aria-hidden="true"
+        className={`fixed inset-0 z-30 bg-black/40 transition-opacity duration-200 lg:hidden ${
+          isMobileOpen ? 'opacity-100' : 'pointer-events-none opacity-0'
+        }`}
+      />
+
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 w-64 bg-sidebar-bg border-r border-border flex flex-col h-screen select-none transform transition-transform duration-200 lg:sticky lg:bottom-auto lg:translate-x-0 lg:z-auto lg:flex-shrink-0 ${
+          isMobileOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
       {/* Brand Header */}
       <div className="px-5 py-4 border-b border-border">
         <GlazLogo size={38} />
@@ -59,6 +73,7 @@ export default function Sidebar() {
             key={item.path}
             to={item.path}
             end={item.exact}
+            onClick={onClose}
             className={({ isActive }) => `
               flex items-center gap-3 px-3 py-2 rounded-md text-sm font-label font-medium
               transition-colors duration-150
@@ -116,6 +131,7 @@ export default function Sidebar() {
           </div>
         )}
       </div>
-    </aside>
+      </aside>
+    </>
   );
 }

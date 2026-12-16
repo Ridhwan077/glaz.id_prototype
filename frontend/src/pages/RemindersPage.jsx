@@ -12,8 +12,10 @@ import {
 } from 'lucide-react';
 import { reminderAPI } from '../services/api';
 import Button from '../components/ui/Button';
+import ExportButtons from '../components/ui/ExportButtons';
 import { useToast } from '../components/ui/Toast';
 import { getWhatsAppUrl, formatIndonesianDate } from '../utils/bookingHelpers';
+import { exportToExcel, exportToPdf, fileStamp, tanggal } from '../utils/exportUtils';
 
 const STATUS_TABS = [
   { key: 'PENDING', label: 'Menunggu' },
@@ -66,6 +68,7 @@ export default function RemindersPage() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('PENDING');
   const [updatingId, setUpdatingId] = useState(null);
+  const [exportBusy, setExportBusy] = useState('');
 
   const fetchReminders = useCallback(
     async (status) => {
@@ -115,6 +118,44 @@ export default function RemindersPage() {
     return `${base}?text=${text}`;
   };
 
+  const reminderColumns = [
+    { header: 'Jadwal Maintenance', value: (r) => formatIndonesianDate(r.dueDate) },
+    { header: 'Nama Pelanggan', key: 'customerName' },
+    { header: 'No. HP / WhatsApp', value: (r) => r.customerPhone || '-' },
+    { header: 'Kendaraan', value: (r) => r.vehicleInfo || '-' },
+    { header: 'Plat Nomor', value: (r) => r.vehiclePlateNumber || '-' },
+    { header: 'Paket Terakhir', value: (r) => r.packageName || '-' },
+    { header: 'Status', value: (r) => STATUS_LABEL[r.status] || r.status },
+  ];
+
+  const handleExport = async (type) => {
+    setExportBusy(type);
+    try {
+      const filterLabel = STATUS_TABS.find((t) => t.key === statusFilter)?.label || 'Semua';
+      if (type === 'excel') {
+        await exportToExcel({
+          filename: `Reminder-Maintenance-${fileStamp()}`,
+          sheetName: 'Reminder',
+          columns: reminderColumns,
+          rows: reminders,
+        });
+      } else {
+        await exportToPdf({
+          filename: `Reminder-Maintenance-${fileStamp()}`,
+          title: 'Daftar Reminder Maintenance Pelanggan',
+          subtitle: `Kelompok: ${filterLabel} · Diekspor: ${tanggal(new Date())} · GLAZ.ID Premium Auto Detail`,
+          columns: reminderColumns,
+          rows: reminders,
+        });
+      }
+      showToast('File laporan berhasil diunduh', 'success');
+    } catch {
+      showToast('Gagal membuat file laporan', 'error');
+    } finally {
+      setExportBusy('');
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -128,9 +169,17 @@ export default function RemindersPage() {
             Daftar pelanggan yang mendekati jadwal maintenance berikutnya (dibuat otomatis dari booking selesai)
           </p>
         </div>
-        <Button variant="outline" size="sm" icon={RefreshCw} onClick={() => fetchReminders(statusFilter)}>
-          Muat Ulang
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <ExportButtons
+            busy={exportBusy}
+            disabled={reminders.length === 0}
+            onExcel={() => handleExport('excel')}
+            onPdf={() => handleExport('pdf')}
+          />
+          <Button variant="outline" size="sm" icon={RefreshCw} onClick={() => fetchReminders(statusFilter)}>
+            Muat Ulang
+          </Button>
+        </div>
       </div>
 
       {/* Info */}

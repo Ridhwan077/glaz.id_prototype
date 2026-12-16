@@ -50,7 +50,12 @@ public class DatabaseSeeder implements CommandLineRunner {
         log.info("Checking GLAZ.ID v2 database seeding status...");
 
         // 1. Seed default users & staff (passwords hashed with BCryptPasswordEncoder)
-        User owner = ensureUser("owner", "admin123", "Mas Arap & Mas Andre", User.Role.OWNER);
+        User owner = ensureUser("owner", "admin123", "Mas Jovanca & Mas Deandre", User.Role.OWNER);
+        // Sinkronkan nama tampilan owner walau database sudah pernah ter-seed sebelumnya.
+        if (!"Mas Jovanca & Mas Deandre".equals(owner.getFullName())) {
+            owner.setFullName("Mas Jovanca & Mas Deandre");
+            userRepository.save(owner);
+        }
         Staff s1 = ensureStaff("ahmad.rizky", "staff123", "Ahmad Rizky", "08123456001", "Jakarta Selatan", "Lead Detailer");
         Staff s2 = ensureStaff("bayu.pratama", "staff123", "Bayu Pratama", "08123456002", "Depok", "Detailer");
         Staff s3 = ensureStaff("dimas.mobile", "staff123", "Dimas (Mobile)", "08123456003", "Bekasi", "Detailer Mobile");

@@ -221,7 +221,7 @@ CREATE TABLE `cash_transactions` (
 -- Data for table: users (6 rows)
 -- ----------------------------------------------------------------------------
 INSERT INTO `users` (`id`, `username`, `password`, `full_name`, `role`, `is_active`, `created_at`, `updated_at`) VALUES
-  (1, 'owner', '$2a$10$f2bx5esmXDPNb5pF0ZqyMeSsP1H6bVSkXz9XaCB2JF02W0CqKptlK', 'Mas Arap & Mas Andre', 'OWNER', 1, '2026-11-04 03:40:31', '2026-11-12 17:07:52'),
+  (1, 'owner', '$2a$10$f2bx5esmXDPNb5pF0ZqyMeSsP1H6bVSkXz9XaCB2JF02W0CqKptlK', 'Mas Jovanca & Mas Deandre', 'OWNER', 1, '2026-11-04 03:40:31', '2026-11-12 17:07:52'),
   (2, 'ahmad.rizky', '$2a$10$uX5TOG8YsrjrAaH/j4tvg.m1ECWbFqr9Zgcah2PFVGF8Tj5.jtc/i', 'Ahmad Rizky', 'STAFF', 1, '2026-11-04 03:40:31', '2026-11-12 17:07:53'),
   (3, 'bayu.pratama', '$2a$10$gy0GmCnGj2exv.DRssTfxuKu5WIaR5MYIl/GadS3TPYwv/MWyQj6i', 'Bayu Pratama', 'STAFF', 1, '2026-11-04 03:40:31', '2026-11-12 17:07:53'),
   (4, 'dimas.mobile', '$2a$10$Xq6AABvUEJYBEJGKYnBhm.qLWIIgxtCBeHirqiC3AOY5PIZUMRWa6', 'Dimas (Mobile)', 'STAFF', 1, '2026-11-04 03:40:31', '2026-11-12 17:07:53'),

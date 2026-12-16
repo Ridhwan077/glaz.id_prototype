@@ -1,6 +1,6 @@
 -- Default Owner account (password: admin123 - BCrypt hash)
 INSERT INTO users (username, password, full_name, role, is_active) 
-VALUES ('owner', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'Mas Arap & Mas Andre', 'OWNER', 1);
+VALUES ('owner', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'Mas Jovanca & Mas Deandre', 'OWNER', 1);
 
 -- Demo Staff accounts (password: staff123)
 INSERT INTO users (username, password, full_name, role, is_active) 

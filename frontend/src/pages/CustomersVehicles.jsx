@@ -20,17 +20,20 @@ import LicensePlate from '../components/ui/LicensePlate';
 import StatusBadge from '../components/ui/StatusBadge';
 import Modal from '../components/ui/Modal';
 import Button from '../components/ui/Button';
+import ExportButtons from '../components/ui/ExportButtons';
 import { useToast } from '../components/ui/Toast';
 import {
   formatIndonesianDate,
   formatShortTime,
   getWhatsAppUrl,
 } from '../utils/bookingHelpers';
+import { exportToExcel, exportToPdf, fileStamp, tanggal } from '../utils/exportUtils';
 
 export default function CustomersVehicles() {
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [exportBusy, setExportBusy] = useState('');
 
   // Accordion state: expanded customer IDs & cached vehicles per customer
   const [expandedIds, setExpandedIds] = useState({});
@@ -178,6 +181,42 @@ export default function CustomersVehicles() {
     return 'Rp ' + Number(val).toLocaleString('id-ID');
   };
 
+  const customerColumns = [
+    { header: 'Nama Pelanggan', key: 'name' },
+    { header: 'No. HP / WhatsApp', value: (r) => r.phone || '-' },
+    { header: 'Alamat', value: (r) => r.address || '-' },
+    { header: 'Catatan', value: (r) => r.notes || '-' },
+    { header: 'Jumlah Kendaraan', value: (r) => `${r.vehicleCount ?? 0} unit` },
+    { header: 'Jumlah Booking', value: (r) => `${r.bookingCount ?? 0} booking` },
+  ];
+
+  const handleExport = async (type) => {
+    setExportBusy(type);
+    try {
+      if (type === 'excel') {
+        await exportToExcel({
+          filename: `Data-Pelanggan-${fileStamp()}`,
+          sheetName: 'Pelanggan',
+          columns: customerColumns,
+          rows: customers,
+        });
+      } else {
+        await exportToPdf({
+          filename: `Data-Pelanggan-${fileStamp()}`,
+          title: 'Daftar Pelanggan & Kendaraan',
+          subtitle: `Diekspor: ${tanggal(new Date())} · GLAZ.ID Premium Auto Detail`,
+          columns: customerColumns,
+          rows: customers,
+        });
+      }
+      showToast('File laporan berhasil diunduh', 'success');
+    } catch {
+      showToast('Gagal membuat file laporan', 'error');
+    } finally {
+      setExportBusy('');
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh]">
@@ -200,13 +239,21 @@ export default function CustomersVehicles() {
           </p>
         </div>
 
-        <button
-          onClick={() => setCustomerModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-secondary hover:bg-secondary-dark text-neutral font-label font-bold text-xs transition-colors shadow-sm self-start sm:self-auto cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Tambah Pelanggan</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <ExportButtons
+            busy={exportBusy}
+            disabled={customers.length === 0}
+            onExcel={() => handleExport('excel')}
+            onPdf={() => handleExport('pdf')}
+          />
+          <button
+            onClick={() => setCustomerModalOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-secondary hover:bg-secondary-dark text-neutral font-label font-bold text-xs transition-colors shadow-sm cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Tambah Pelanggan</span>
+          </button>
+        </div>
       </div>
 
       {/* Search Toolbar */}

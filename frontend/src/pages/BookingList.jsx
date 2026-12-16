@@ -18,7 +18,10 @@ import {
   CheckCircle,
   RefreshCw,
   FileText,
+  Receipt,
   MapPin,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { bookingAPI, staffAPI } from '../services/api';
 import LicensePlate from '../components/ui/LicensePlate';
@@ -26,7 +29,17 @@ import StatusBadge from '../components/ui/StatusBadge';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Button from '../components/ui/Button';
+import ExportButtons from '../components/ui/ExportButtons';
 import { useToast } from '../components/ui/Toast';
+import { exportToExcel, exportToPdf, generateBookingInvoice, fileStamp, tanggal, jam, rupiah } from '../utils/exportUtils';
+
+const STATUS_LABEL = {
+  PENDING: 'Menunggu',
+  SCHEDULED: 'Terjadwal',
+  IN_PROGRESS: 'Sedang Dikerjakan',
+  DONE: 'Selesai',
+  CANCELLED: 'Dibatalkan',
+};
 
 export default function BookingList() {
   const [bookings, setBookings] = useState([]);
@@ -52,6 +65,12 @@ export default function BookingList() {
     newStartTime: '09:00',
     reason: '',
   });
+
+  // Pagination (keeps the table short instead of one very long scroll)
+  const [pageSize, setPageSize] = useState(10);
+  const [page, setPage] = useState(1);
+  const [exportBusy, setExportBusy] = useState('');
+  const [invoiceBusy, setInvoiceBusy] = useState(null);
 
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -83,6 +102,11 @@ export default function BookingList() {
       fetchBookings();
     }, 250);
     return () => clearTimeout(timer);
+  }, [search, statusFilter, dateFilter, staffFilter]);
+
+  // Reset to the first page whenever the filters change.
+  useEffect(() => {
+    setPage(1);
   }, [search, statusFilter, dateFilter, staffFilter]);
 
   const handleStatusChange = async (id, newStatus) => {
@@ -151,6 +175,74 @@ export default function BookingList() {
     return 'Rp ' + Number(val).toLocaleString('id-ID');
   };
 
+  // Pagination slices (client-side, keeps rendering light).
+  const totalPages = Math.max(1, Math.ceil(bookings.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const startIndex = (safePage - 1) * pageSize;
+  const pageRows = bookings.slice(startIndex, startIndex + pageSize);
+
+  const bookingColumns = [
+    { header: 'No. Booking', key: 'id' },
+    { header: 'Tanggal', value: (r) => tanggal(r.bookingDate) },
+    { header: 'Jam Mulai', value: (r) => jam(r.startTime) },
+    { header: 'Nama Pelanggan', key: 'customerName' },
+    { header: 'No. HP', key: 'customerPhone' },
+    { header: 'Kendaraan', value: (r) => `${r.vehicleBrand || ''} ${r.vehicleModel || ''}`.trim() },
+    { header: 'Plat Nomor', key: 'vehiclePlateNumber' },
+    { header: 'Ukuran', key: 'vehicleSize' },
+    { header: 'Paket Layanan', key: 'packageName' },
+    { header: 'Lokasi', value: (r) => (r.location === 'HOME_SERVICE' ? 'Home Service' : 'Workshop') },
+    {
+      header: 'Staf Teknisi',
+      value: (r) =>
+        r.assignedStaff?.length
+          ? r.assignedStaff.map((s) => s.fullName).join(', ')
+          : 'Belum ada staf',
+    },
+    { header: 'Harga Final', value: (r) => rupiah(r.finalPrice) },
+    { header: 'Pembayaran', value: (r) => (r.isPaid ? 'Lunas' : 'Belum Lunas') },
+    { header: 'Status', value: (r) => STATUS_LABEL[r.status] || r.status },
+  ];
+
+  const handleExport = async (type) => {
+    setExportBusy(type);
+    try {
+      if (type === 'excel') {
+        await exportToExcel({
+          filename: `Daftar-Booking-${fileStamp()}`,
+          sheetName: 'Booking',
+          columns: bookingColumns,
+          rows: bookings,
+        });
+      } else {
+        await exportToPdf({
+          filename: `Daftar-Booking-${fileStamp()}`,
+          title: 'Daftar Booking Pelanggan',
+          subtitle: `Diekspor: ${tanggal(new Date())} · GLAZ.ID Premium Auto Detail`,
+          columns: bookingColumns,
+          rows: bookings,
+        });
+      }
+      showToast('File laporan berhasil diunduh', 'success');
+    } catch {
+      showToast('Gagal membuat file laporan', 'error');
+    } finally {
+      setExportBusy('');
+    }
+  };
+
+  const handleDownloadInvoice = async (booking) => {
+    setInvoiceBusy(booking.id);
+    try {
+      await generateBookingInvoice(booking);
+      showToast('Invoice berhasil diunduh', 'success');
+    } catch {
+      showToast('Gagal membuat invoice', 'error');
+    } finally {
+      setInvoiceBusy(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -164,13 +256,21 @@ export default function BookingList() {
           </p>
         </div>
 
-        <Link
-          to="/booking/new"
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-secondary hover:bg-secondary-dark text-neutral font-label font-bold text-xs transition-colors shadow-sm self-start sm:self-auto cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Booking Baru</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <ExportButtons
+            busy={exportBusy}
+            disabled={bookings.length === 0}
+            onExcel={() => handleExport('excel')}
+            onPdf={() => handleExport('pdf')}
+          />
+          <Link
+            to="/booking/new"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-secondary hover:bg-secondary-dark text-neutral font-label font-bold text-xs transition-colors shadow-sm cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Booking Baru</span>
+          </Link>
+        </div>
       </div>
 
       {/* Filters & Search Toolbar */}
@@ -273,7 +373,7 @@ export default function BookingList() {
                   </td>
                 </tr>
               ) : (
-                bookings.map((b, index) => {
+                pageRows.map((b, index) => {
                   const hasStaff = b.assignedStaff && b.assignedStaff.length > 0;
                   const timeStart = b.startTime ? b.startTime.substring(0, 5) : '09:00';
 
@@ -346,6 +446,15 @@ export default function BookingList() {
                             Custom Price
                           </span>
                         )}
+                        <span
+                          className={`inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-label font-semibold border ${
+                            b.isPaid
+                              ? 'bg-success/20 text-success border-success/45'
+                              : 'bg-card-bg-alt text-text-muted border-border'
+                          }`}
+                        >
+                          {b.isPaid ? 'Lunas' : 'Belum Lunas'}
+                        </span>
                       </td>
 
                       {/* Status Dropdown */}
@@ -370,6 +479,15 @@ export default function BookingList() {
                       {/* Actions */}
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => handleDownloadInvoice(b)}
+                            disabled={invoiceBusy === b.id}
+                            className="p-1.5 rounded bg-card-bg border border-border hover:border-primary/60 text-primary hover:bg-primary/16 transition-colors cursor-pointer disabled:opacity-50"
+                            title="Unduh Invoice (PDF)"
+                          >
+                            <Receipt className="w-3.5 h-3.5" />
+                          </button>
+
                           <button
                             onClick={() => {
                               setSelectedBooking(b);
@@ -407,6 +525,58 @@ export default function BookingList() {
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Pagination controls */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 border-t border-border/60 text-xs">
+          <div className="flex flex-wrap items-center gap-3 text-text-muted">
+            <span>
+              Menampilkan{' '}
+              {bookings.length === 0 ? 0 : startIndex + 1}–
+              {Math.min(startIndex + pageSize, bookings.length)} dari {bookings.length} booking
+            </span>
+            <label className="flex items-center gap-1.5">
+              <span>Baris per halaman:</span>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(1);
+                }}
+                className="px-2 py-1 rounded bg-input-bg border border-input-border text-text-primary focus:outline-none focus:border-primary"
+              >
+                {[10, 25, 50].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="flex items-center gap-1.5 self-end sm:self-auto">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={safePage <= 1}
+              className="p-1.5 rounded bg-card-bg border border-border text-text-secondary hover:text-text-primary disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              title="Halaman sebelumnya"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="px-3 py-1 font-label text-text-secondary">
+              Halaman {safePage} dari {totalPages}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={safePage >= totalPages}
+              className="p-1.5 rounded bg-card-bg border border-border text-text-secondary hover:text-text-primary disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              title="Halaman berikutnya"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -489,7 +659,16 @@ export default function BookingList() {
               </div>
             )}
 
-            <div className="flex justify-end pt-3 border-t border-border">
+            <div className="flex justify-end gap-2 pt-3 border-t border-border">
+              <Button
+                variant="outline"
+                size="sm"
+                icon={Receipt}
+                onClick={() => handleDownloadInvoice(selectedBooking)}
+                loading={invoiceBusy === selectedBooking.id}
+              >
+                Unduh Invoice
+              </Button>
               <Button variant="outline" size="sm" onClick={() => setDetailModalOpen(false)}>
                 Tutup
               </Button>
