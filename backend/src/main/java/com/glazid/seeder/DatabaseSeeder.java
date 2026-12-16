@@ -85,6 +85,10 @@ public class DatabaseSeeder implements CommandLineRunner {
                 "Paket coating menengah dengan perlindungan 3 tahun", "Fireball FX88",
                 "3 Tahun", "Garansi coating 3 tahun", 180, 8.0,
                 3000000, 3300000, 3600000, 4000000);
+        ensurePackage(coatingCat, "Coating Prestige",
+                "Paket coating premium dengan perlindungan 5 tahun", "Fireball Eternity",
+                "5 Tahun", "Garansi coating 5 tahun", 180, 12.0,
+                4500000, 4900000, 5400000, 6000000);
         ServicePackage pkgPpf = ensurePackage(ppfCat, "Full Body PPF Platinum",
                 "Perlindungan cat maksimal dengan self-healing technology", "XPEL Ultimate Plus",
                 "5 Tahun", "Garansi 5 tahun anti-yellowing & peeling", 180, 10.0,
