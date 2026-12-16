@@ -22,6 +22,8 @@ public class PublicBookingSubmitResponse {
     private String customerName;
     private String vehicleInfo;
     private String vehiclePlateNumber;
+    private Long packageId;
+    private String packageName;
     private String serviceRequest;
     private LocalDate preferredDate;
     private LocalTime preferredTime;

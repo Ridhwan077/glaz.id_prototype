@@ -32,6 +32,9 @@ public class BookingQueueItemDto {
     private String location;
     private String homeServiceAddress;
     private String serviceArea;
+    private Long packageId;
+    private String packageName;
+    private String categoryName;
     private String serviceRequest;
     private String notes;
     private LocalDateTime createdAt;

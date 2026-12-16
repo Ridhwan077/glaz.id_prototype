@@ -359,12 +359,15 @@ CREATE TABLE `booking_requests` (
   `location` ENUM('WORKSHOP', 'HOME_SERVICE') NOT NULL DEFAULT 'WORKSHOP',
   `home_service_address` TEXT NULL,
   `service_area` VARCHAR(100) NULL,
+  `package_id` INT NULL COMMENT 'Paket layanan yang dipilih customer di form publik (opsional)',
   `service_request` TEXT NULL COMMENT 'Permintaan layanan teks bebas dari form customer',
   `notes` TEXT NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  KEY `idx_booking_requests_created_at` (`created_at`)
+  KEY `idx_booking_requests_created_at` (`created_at`),
+  KEY `fk_booking_requests_package` (`package_id`),
+  CONSTRAINT `fk_booking_requests_package` FOREIGN KEY (`package_id`) REFERENCES `service_packages` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================
