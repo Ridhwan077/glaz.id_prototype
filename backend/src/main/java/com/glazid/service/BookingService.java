@@ -152,6 +152,15 @@ public class BookingService {
                     HttpStatus.CONFLICT, "Pekerjaan ini sudah diambil oleh teknisi lain");
         }
 
+        // Validate schedule conflict for claiming staff
+        validateStaffScheduleConflict(
+                booking.getBookingDate(),
+                booking.getStartTime(),
+                booking.getEstimatedDurationHours(),
+                List.of(staff.getId()),
+                booking.getId()
+        );
+
         BookingStaff assignment = bookingStaffRepository.save(BookingStaff.builder()
                 .booking(booking)
                 .staff(staff)
@@ -253,6 +262,17 @@ public class BookingService {
         Double duration = request.getEstimatedDurationHours();
         if (duration == null || duration <= 0) {
             duration = pkg.getEstimatedDurationHours() != null ? pkg.getEstimatedDurationHours() : 3.0;
+        }
+
+        // 6. Validate technician schedule conflicts before saving
+        if (request.getStaffIds() != null && !request.getStaffIds().isEmpty()) {
+            validateStaffScheduleConflict(
+                    request.getBookingDate(),
+                    request.getStartTime(),
+                    duration,
+                    request.getStaffIds(),
+                    null
+            );
         }
 
         Booking booking = Booking.builder()
@@ -368,6 +388,22 @@ public class BookingService {
             booking.setNotes(request.getNotes());
         }
 
+        // Validate technician schedule conflicts before persisting update
+        List<Long> effectiveStaffIds = request.getStaffIds() != null
+                ? request.getStaffIds()
+                : booking.getAssignedStaff().stream()
+                        .map(bs -> bs.getStaff().getId())
+                        .collect(Collectors.toList());
+        if (!effectiveStaffIds.isEmpty()) {
+            validateStaffScheduleConflict(
+                    booking.getBookingDate(),
+                    booking.getStartTime(),
+                    booking.getEstimatedDurationHours(),
+                    effectiveStaffIds,
+                    booking.getId()
+            );
+        }
+
         // Staff update
         if (request.getStaffIds() != null) {
             bookingStaffRepository.deleteByBookingId(booking.getId());
@@ -449,6 +485,19 @@ public class BookingService {
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Booking tidak ditemukan dengan ID: " + id));
 
+        List<Long> assignedStaffIds = booking.getAssignedStaff().stream()
+                .map(bs -> bs.getStaff().getId())
+                .collect(Collectors.toList());
+        if (!assignedStaffIds.isEmpty()) {
+            validateStaffScheduleConflict(
+                    request.getNewDate(),
+                    request.getNewStartTime(),
+                    booking.getEstimatedDurationHours(),
+                    assignedStaffIds,
+                    booking.getId()
+            );
+        }
+
         booking.setBookingDate(request.getNewDate());
         booking.setStartTime(request.getNewStartTime());
 
@@ -477,6 +526,71 @@ public class BookingService {
 
         // 3. Delete the booking entity
         bookingRepository.delete(booking);
+    }
+
+    /**
+     * Validates that none of the specified technicians already have an overlapping active booking
+     * on the same date. Throws 409 Conflict with details if a clash is detected.
+     */
+    public void validateStaffScheduleConflict(
+            LocalDate date,
+            LocalTime startTime,
+            Double durationHours,
+            List<Long> staffIds,
+            Long excludeBookingId) {
+        if (date == null || startTime == null || staffIds == null || staffIds.isEmpty()) {
+            return;
+        }
+
+        double newDuration = (durationHours != null && durationHours > 0) ? durationHours : 3.0;
+        int newStartMin = startTime.getHour() * 60 + startTime.getMinute();
+        int newEndMin = newStartMin + (int) Math.round(newDuration * 60.0);
+
+        List<Booking> sameDayBookings = bookingRepository.findByBookingDateOrderByStartTimeAsc(date);
+        for (Booking existing : sameDayBookings) {
+            if (excludeBookingId != null && excludeBookingId.equals(existing.getId())) {
+                continue;
+            }
+            if (existing.getStatus() == Booking.BookingStatus.CANCELLED
+                    || existing.getStatus() == Booking.BookingStatus.DONE) {
+                continue;
+            }
+            if (existing.getStartTime() == null || existing.getAssignedStaff() == null || existing.getAssignedStaff().isEmpty()) {
+                continue;
+            }
+
+            double existingDuration = (existing.getEstimatedDurationHours() != null && existing.getEstimatedDurationHours() > 0)
+                    ? existing.getEstimatedDurationHours()
+                    : 3.0;
+            int existingStartMin = existing.getStartTime().getHour() * 60 + existing.getStartTime().getMinute();
+            int existingEndMin = existingStartMin + (int) Math.round(existingDuration * 60.0);
+
+            boolean overlaps = newStartMin < existingEndMin && existingStartMin < newEndMin;
+            if (!overlaps) {
+                continue;
+            }
+
+            for (BookingStaff bs : existing.getAssignedStaff()) {
+                Long assignedId = bs.getStaff().getId();
+                if (staffIds.contains(assignedId)) {
+                    String staffName = bs.getStaff().getUser() != null
+                            ? bs.getStaff().getUser().getFullName()
+                            : "Staf #" + assignedId;
+                    String existingRange = formatMinutes(existingStartMin) + "-" + formatMinutes(existingEndMin);
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Jadwal bentrok: " + staffName + " sudah ditugaskan pada Booking #"
+                                    + existing.getId() + " (" + existingRange + ")"
+                    );
+                }
+            }
+        }
+    }
+
+    private String formatMinutes(int totalMinutes) {
+        int h = (totalMinutes / 60) % 24;
+        int m = totalMinutes % 60;
+        return String.format("%02d:%02d", h, m);
     }
 
     private boolean isStaffUser(String username) {

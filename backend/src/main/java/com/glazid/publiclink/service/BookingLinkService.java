@@ -339,6 +339,13 @@ public class BookingLinkService {
                 ? request.getNotes().trim()
                 : buildCombinedNotes(item);
 
+        // Validate technician schedule conflicts if staffIds are assigned during confirmation
+        if (request.getStaffIds() != null && !request.getStaffIds().isEmpty()) {
+            bookingService.validateStaffScheduleConflict(
+                    bookingDate, startTime, duration, request.getStaffIds(), null
+            );
+        }
+
         Booking booking = bookingRepository.save(Booking.builder()
                 .customer(customer)
                 .vehicle(vehicle)
