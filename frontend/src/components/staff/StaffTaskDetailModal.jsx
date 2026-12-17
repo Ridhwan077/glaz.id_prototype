@@ -69,7 +69,7 @@ export default function StaffTaskDetailModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`Detail Penugasan #${booking.id}`}
+      title="Detail Penugasan"
       subtitle={`${formatIndonesianDate(booking.bookingDate)} • ${formatTimeRange(
         booking.startTime,
         booking.estimatedDurationHours

@@ -12,6 +12,8 @@
  *   { header: 'Total', value: (row) => 'Rp 10.000' }   // computed cell
  */
 
+import logoInkUrl from '../assets/glaz-logo-ink.png';
+
 /** Turn a value into a plain exportable scalar (numbers/strings only). */
 const cellValue = (col, row) => {
   const raw = typeof col.value === 'function' ? col.value(row) : row?.[col.key];
@@ -132,14 +134,33 @@ export async function generateBookingInvoice(booking) {
   const isHome = booking.location === 'HOME_SERVICE';
 
   // ---- Header ----
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(20);
-  doc.setTextColor(26, 24, 20);
-  doc.text('GLAZ.ID', m, 62);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(110, 104, 92);
-  doc.text('Premium Auto Detail', m, 76);
+  let logoData = null;
+  try {
+    const res = await fetch(logoInkUrl);
+    const blob = await res.blob();
+    logoData = await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    logoData = null;
+  }
+
+  if (logoData) {
+    const logoW = 165;
+    const logoH = logoW * (254 / 1000);
+    doc.addImage(logoData, 'PNG', m, 42, logoW, logoH, undefined, 'FAST');
+  } else {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(20);
+    doc.setTextColor(26, 24, 20);
+    doc.text('GLAZ.ID', m, 62);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(110, 104, 92);
+    doc.text('Premium Auto Detail', m, 76);
+  }
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(22);

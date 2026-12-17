@@ -272,7 +272,6 @@ export default function StaffDashboard() {
                 >
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs text-text-muted">#{b.id}</span>
                       <span className="text-sm font-heading font-semibold text-text-primary">
                         {b.packageName || '-'}
                       </span>
@@ -373,7 +372,7 @@ export default function StaffDashboard() {
         onClose={() => setConfirmDoneTask(null)}
         onConfirm={() => executeStatusUpdate(confirmDoneTask.id, 'DONE')}
         title="Konfirmasi Pekerjaan Selesai"
-        message={`Tandai pengerjaan ${confirmDoneTask?.vehicleBrand || 'unit'} ${confirmDoneTask?.vehicleModel || ''} (#${confirmDoneTask?.id}) sebagai SELESAI?`}
+        message={`Tandai pengerjaan ${confirmDoneTask?.vehicleBrand || 'unit'} ${confirmDoneTask?.vehicleModel || ''} sebagai SELESAI?`}
         confirmText="Ya, Tandai Selesai"
         variant="primary"
         loading={Boolean(confirmDoneTask && updatingId === confirmDoneTask.id)}
