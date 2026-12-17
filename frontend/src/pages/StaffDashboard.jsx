@@ -179,8 +179,8 @@ export default function StaffDashboard() {
       {/* Daily Attendance Card (Absensi Staf) */}
       <StaffAttendanceCard key={user?.id || user?.username} user={user} />
 
-      {/* Operational KPI Cards for Staff (Non-Financial) */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {/* Operational KPI Cards for Staff (Non-Financial) — horizontal scroll di HP */}
+      <div className="flex gap-4 overflow-x-auto pb-2 snap-x [&>*]:min-w-[260px] [&>*]:snap-start sm:grid sm:grid-cols-3 sm:overflow-visible sm:pb-0 sm:[&>*]:min-w-0">
         <div className="p-5 rounded-xl bg-card-bg border border-border/80 flex items-center justify-between">
           <div>
             <span className="text-[11px] font-label font-semibold text-text-muted uppercase block">
