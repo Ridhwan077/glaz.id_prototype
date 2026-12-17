@@ -213,7 +213,7 @@ Nama model, daftar fitur, versi scikit-learn, parameter utama, dan status LLM.
 
 ### `GET /health`
 
-`{"status":"ok","model":"hgb_3_fitur","llm_aktif":true,"rag_aktif":true,"rag_dokumen":34,"versi_api":"1.0.0"}` untuk health check load balancer.
+`{"status":"ok","model":"hgb_3_fitur","llm_aktif":true,"rag_aktif":true,"rag_dokumen":52,"versi_api":"1.0.0"}` untuk health check load balancer.
 
 ## Integrasi frontend (TypeScript)
 
@@ -254,7 +254,7 @@ Regenerasi `docs/openapi.json` bila skema berubah: `python scripts/export_openap
 
 Diimplementasikan di [app/rag.py](app/rag.py) untuk menjawab pertanyaan bisnis, aturan operasional, definisi KPI, dan arti peringatan prakiraan sesuai gaya bahasa usaha **GLAZ.ID Auto Care**:
 
-1. **Knowledge Base (`muat_dokumen_proyek`):** Memecah dokumen proyek menjadi chunk semantik: `Format atribut/business_rules.md`, `Format atribut/kpi_definitions.md`, `ai/training_ML_LLM/README.md`, `ai/api_forecasting/README.md`, dan `artifacts/katalog_peringatan.json`.
+1. **Knowledge Base (`muat_dokumen_proyek`):** Memecah dokumen proyek menjadi chunk semantik (52 chunk total): `artifacts/rag_docs/business_rules.md` & `artifacts/rag_docs/kpi_definitions.md` (disinkronkan dari `data-science/output/fullstack/`), `ai/training_ML_LLM/README.md` (dengan salinan Docker di `artifacts/rag_docs/training_ML_LLM_README.md`), `ai/api_forecasting/README.md`, dan `artifacts/katalog_peringatan.json`.
 2. **Model Embedding (`buat_embedder`):** Mendukung API proprietary (`gemini-embedding-001`), model lokal (`BAAI/bge-m3` via `sentence-transformers` atau Ollama), serta fallback deterministik `HashingEmbedder`.
 3. **Vector Database (`buat_vector_store`):** Mendukung **ChromaDB** (persisten di `artifacts/rag_chroma`), **FAISS** (`IndexFlatIP`), dan fallback in-memory **NumPy** (*cosine similarity*).
 4. **Prompt Terstruktur & Few-Shot (`RAG_SYSTEM_PROMPT`, `RAG_FEW_SHOT_EXAMPLES`, `RAG_PROMPT_TEMPLATE`):** Menggunakan skema *structured output* `JawabanRAGTerstruktur` (`ringkasan_jawaban`, `tindak_lanjut`, `acuan_sumber`) untuk Gemini maupun Ollama lokal agar gaya bahasa konsisten dengan operasional bengkel GLAZ.ID.
@@ -263,7 +263,7 @@ Diimplementasikan di [app/rag.py](app/rag.py) untuk menjawab pertanyaan bisnis, 
 ## Tes
 
 ```bash
-pytest -q          # 42 tes, ±1 detik, tidak butuh internet atau API key
+pytest -q          # 57 tes (48 fungsi uji), ±2 detik, tidak butuh internet atau API key
 ```
 
 Cakupan: kesetaraan fitur dan prediksi dengan definisi notebook, kontrak response, semua kode penolakan dan
@@ -274,7 +274,7 @@ peringatan, validasi 422, autentikasi, CORS, ringkasan LLM (lolos, mengarang ang
 
 Endpoint `POST /v1/rag/ask` dilengkapi *guardrail* berlapis (`cek_di_luar_konteks` pada [app/rag.py](app/rag.py) + aturan prompt di `RAG_SYSTEM_PROMPT` & `RAG_FEW_SHOT_EXAMPLES`) untuk menolak pertanyaan di luar cakupan usaha bengkel auto-care, KPI, dan prakiraan booking GLAZ.ID dengan respons sopan (`sumber = "out_of_context"`, `konteks = []`).
 
-Hasil pengujian langsung terhadap `LayananRAG` (34 chunk dokumen terindeks, backend `numpy` + `hashing`):
+Hasil pengujian langsung terhadap `LayananRAG` (52 chunk dokumen terindeks, backend `numpy` + `hashing`):
 
 | No | Pertanyaan di Luar Konteks | `sumber` | `konteks` | Hasil |
 |---|---|---|---|---|
@@ -304,7 +304,7 @@ app/
   forecast.py    Penjaga data, rentang, pendapatan, keyakinan
   summary.py     Ringkasan Gemini + few-shot + guardrail + template
   rag.py         Sistem RAG (chunker, embedding, vector DB, prompt terstruktur, guardrail OOD)
-artifacts/       Hasil ekspor notebook (model .joblib, parameter, katalog peringatan)
+artifacts/       Hasil ekspor notebook (model .joblib, parameter, katalog peringatan, & rag_docs/)
 examples/        Contoh request/response
 docs/openapi.json
 tests/           Termasuk test_rag.py untuk RAG, prompt terstruktur, dan uji OOD

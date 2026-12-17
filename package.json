@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "concurrently -n FRONTEND,BACKEND -c cyan,green \"npm run frontend\" \"npm run backend\"",
     "frontend": "npm --workspace=frontend run dev",
-    "backend": "cd backend && .\\mvnw.cmd spring-boot:run",
+    "backend": "node -e \"const {spawn}=require('child_process');const cmd=process.platform==='win32'?'mvnw.cmd':'./mvnw';spawn(cmd,['spring-boot:run'],{cwd:'backend',stdio:'inherit',shell:true}).on('exit',c=>process.exit(c??0))\"",
     "build": "npm --workspace=frontend run build",
     "lint": "npm --workspace=frontend run lint",
     "preview": "npm --workspace=frontend run preview"

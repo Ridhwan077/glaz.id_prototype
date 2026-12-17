@@ -1,7 +1,7 @@
 # Analisis: Requirement Gathering (RG) vs Implementasi GLAZ.ID
 
 Dokumen ini memetakan **setiap butir RG** (`docs/REQUIREMENT-GATHERING.md`) ke kondisi aplikasi
-saat ini (frontend + backend), per 15 Des 2026.
+saat ini (frontend + backend + AI), per **17 Des 2026 (pasca PR #24)**.
 
 **Legenda status**
 
@@ -18,11 +18,9 @@ Bukti ditulis dalam bentuk endpoint / halaman / file.
 
 ## Ringkasan Eksekutif
 
-- **Prioritas 0 (operasional inti)**: hampir seluruhnya ✅ — kecuali **Paket Prestige** (belum ada di
-  data) yang membuat modul pricelist 🟡.
-- **Prioritas 1**: hampir seluruhnya ✅ — kecuali **Inventory & Stock Opname** (❌).
-- **Prioritas 2 (otomatisasi)**: mayoritas ❌ (Google Calendar, reminder otomatis, chatbot + form
-  publik, complaint log) — sesuai RG memang ditahap akhir.
+- **Prioritas 0 (operasional inti)**: seluruhnya ✅ (termasuk **Paket Coating Prestige**, validasi bentrok jadwal server-side `HTTP 409`, normalisasi nomor HP `PhoneNormalizer`, dan proteksi hapus booking `DONE`).
+- **Prioritas 1**: hampir seluruhnya ✅ — kecuali **Inventory & Stock Opname** (❌, di luar cakupan MVP Use Case & Project Plan).
+- **Prioritas 2 (otomatisasi)**: formulir booking publik sekali pakai + antrean konfirmasi ✅, microservice RAG (`POST /v1/rag/ask`) 🟡 (aktif di FastAPI, belum dihubungkan ke UI web), sementara Google Calendar API, reminder WA otomatis, dan complaint log masih ❌ di backlog lanjutan.
 
 ---
 
@@ -53,7 +51,7 @@ Bukti ditulis dalam bentuk endpoint / halaman / file.
 | Langkah RG | Status | Bukti |
 | :--- | :--: | :--- |
 | 1–3. Pelanggan menghubungi, owner beri info paket/harga | ➖ | proses di luar aplikasi (WA/medsos) |
-| 4. **Pelanggan mengisi formulir booking** | ❌ | Form booking masih khusus Owner (form publik belum — §12) |
+| 4. **Pelanggan mengisi formulir booking** | ✅ | Tautan publik sekali pakai (`/booking/publik`, `PublicBooking.jsx`, `BookingLinkController`, antrean `BookingQueueController`) |
 | 5. Data booking masuk database | ✅ | `POST /api/bookings` |
 | 6. Owner konfirmasi, tentukan jadwal/lokasi/staff | ✅ | Booking Baru |
 | 7. Jadwal tersimpan di aplikasi (+ kirim ke Google Calendar) | 🟡 | tersimpan ✅; kirim ke GCal ❌ (§5) |
@@ -87,10 +85,10 @@ Bukti ditulis dalam bentuk endpoint / halaman / file.
 | Butir RG | Status | Bukti |
 | :--- | :--: | :--- |
 | Prinsip **FIFO** | ❌ | urutan booking mengikuti `bookingDate DESC, startTime ASC`; belum FIFO first-in |
-| Pertimbangkan ketersediaan staff/durasi/lokasi | 🟡 | baru deteksi bentrok (sisi frontend) |
-| Hanya owner ubah jadwal | ✅ | RBAC menu/route |
+| Pertimbangkan ketersediaan staff/durasi/lokasi | ✅ | Deteksi bentrok aktif di frontend **dan** backend (`BookingService.validateStaffScheduleConflict`, HTTP 409) |
+| Hanya owner ubah jadwal | ✅ | RBAC menu/route + anti-BFLA/BOLA (`SecurityConfig.java`) |
 | Perubahan jadwal tersampaikan ke staff | ✅ | Badge perubahan di portal staf |
-| **Deteksi potensi bentrok jadwal** | ✅ (➕) | Diterapkan di **frontend** Booking Baru (cek staf & jam tumpang-tindih). Validasi server belum ada |
+| **Deteksi potensi bentrok jadwal** | ✅ (➕) | Diterapkan di **frontend** Booking Baru dan **backend** (`validateStaffScheduleConflict` HTTP 409) |
 
 ## 5. Integrasi Google Calendar
 
@@ -125,7 +123,7 @@ Bukti ditulis dalam bentuk endpoint / halaman / file.
 | :--- | :--- | :--- | :--: |
 | Coating **Essential** | 2.000 / 2.300 / 2.600 / 3.000 rb | 2.000 / 2.300 / 2.600 / 3.000 rb | ✅ |
 | Coating **Plus** | 3.000 / 3.300 / 3.600 / 4.000 rb | 3.000 / 3.300 / 3.600 / 4.000 rb | ✅ |
-| Coating **Prestige** | 4.500 / 4.900 / 5.400 / 6.000 rb | **belum ada** | ❌ |
+| Coating **Prestige** | 4.500 / 4.900 / 5.400 / 6.000 rb | 4.500 / 4.900 / 5.400 / 6.000 rb (`DatabaseSeeder.java`) | ✅ |
 
 ### Modul pricelist
 
@@ -194,11 +192,11 @@ Bukti ditulis dalam bentuk endpoint / halaman / file.
 
 ## 12. AI Chatbot dan Formulir Booking
 
-| Butir RG | Status |
-| :--- | :--: |
-| AI chatbot menjawab paket/harga/layanan | ❌ |
-| Formulir booking publik (diisi pelanggan) | ❌ |
-| Owner review hasil chatbot | ❌ |
+| Butir RG | Status | Bukti |
+| :--- | :--: | :--- |
+| AI asisten / RAG menjawab aturan operasional, KPI, & peringatan | 🟡 | Aktif di FastAPI (`POST /v1/rag/ask`, `app/rag.py`, 12/12 uji penolakan out-of-context); belum terhubung ke UI chat web |
+| Formulir booking publik (diisi pelanggan) | ✅ | `/booking/publik` (`PublicBooking.jsx`, token sekali pakai `BookingLinkController`) |
+| Owner review hasil formulir publik | ✅ | Antrean konfirmasi (`BookingQueueController`, `POST /api/booking-requests/{id}/confirm`) |
 
 ## 13. Prioritas Implementasi (status saat ini)
 
@@ -209,7 +207,7 @@ Bukti ditulis dalam bentuk endpoint / halaman / file.
 | Login & hak akses | ✅ |
 | Database pelanggan & kendaraan | ✅ |
 | Booking & penjadwalan | ✅ |
-| Pricelist & detail treatment | 🟡 (Prestige belum) |
+| Pricelist & detail treatment | ✅ (Essential, Plus, Prestige ter-seed) |
 | Penugasan staff | ✅ |
 | Kalender internal | ✅ |
 
@@ -230,7 +228,7 @@ Bukti ditulis dalam bentuk endpoint / halaman / file.
 | :--- | :--: |
 | Integrasi Google Calendar API | ❌ |
 | Reminder pelanggan otomatis | ❌ |
-| AI chatbot & formulir booking otomatis | ❌ |
+| AI chatbot & formulir booking otomatis | 🟡 (form publik ✅; RAG baru di FastAPI) |
 | Complaint log | ❌ |
 
 ## 14 & 15. Daftar Pertanyaan
@@ -252,26 +250,27 @@ Requirement (ASK FURTHER)**, 9 butir sesuai daftar RG.
 | **Responsif** HP/tablet/laptop/desktop | Sidebar drawer di HP, tabel scroll, kalender min-width. |
 | **Lihat/sembunyikan password** | Di Login & form staf. |
 | **Badge Lunas / Belum Lunas** | Memanfaatkan `isPaid` (fondasi status pembayaran). |
-| **Deteksi bentrok jadwal (frontend)** | Memenuhi RG §4C dari sisi klien. |
+| **Deteksi bentrok jadwal (frontend & backend)** | Memenuhi RG §4C di klien dan server (`BookingService.validateStaffScheduleConflict` HTTP 409). |
+| **Tautan Booking Publik & Antrean Konfirmasi** | Link sekali pakai 30 menit (`BookingLinkController`, `BookingQueueController`, `PublicBooking.jsx`). |
+| **Open Pool Klaim Tugas Staf** | Staf dapat mengambil pekerjaan belum tertugaskan (`GET /api/bookings/open`, `POST /api/bookings/{id}/claim`). |
+| **Normalisasi Nomor HP & Proteksi Hapus DONE** | Anti-duplikat pelanggan (`PhoneNormalizer.java`) serta larangan hapus booking selesai (`PR #24`). |
 
 ---
 
 ## Daftar "Belum Dikerjakan" (ringkas, untuk backlog)
 
-1. **Inventory & Stock Opname** (§9) — butuh entitas & endpoint baru.
-2. **Paket Prestige** (§7) — seed data + harga.
-3. **Harga vendor / harga jual** (§7C).
-4. **Nonaktifkan paket** (§7C).
-5. **Skema komisi per jenis layanan** (cuci mobil/PPF/kaca film) (§8).
-6. **Gaji bulanan** terpisah dari komisi (§8).
-7. **Status pembayaran** DP/lunas/refund (§4B, §10).
-8. **FIFO** penjadwalan nyata (§4C).
-9. **Validasi bentrok di server** (§4C).
-10. **Histori perubahan jadwal** sebagai entitas (§4B).
-11. **Google Calendar API** (§5).
-12. **Reminder/WhatsApp otomatis** (§11).
-13. **AI chatbot + formulir booking publik** (§12).
-14. **Complaint log** (§13 P2).
-15. **Pemisahan 2 akun owner** (Mas Jovanca & Mas Deandre) (§1, §3).
+1. **Inventory & Stock Opname** (§9) — di luar cakupan MVP Use Case & Project Plan.
+2. **Harga vendor / harga jual** (§7C).
+3. **Nonaktifkan paket** (§7C).
+4. **Skema komisi per jenis layanan** (cuci mobil/PPF/kaca film) (§8).
+5. **Gaji bulanan** terpisah dari komisi (§8).
+6. **Status pembayaran** DP/lunas/refund (§4B, §10).
+7. **FIFO** penjadwalan nyata (§4C).
+8. **Histori perubahan jadwal** sebagai entitas (§4B).
+9. **Google Calendar API** (§5).
+10. **Reminder/WhatsApp otomatis** (§11).
+11. **Koneksi UI chat RAG ke web** (§12 — endpoint `POST /v1/rag/ask` sudah aktif di FastAPI).
+12. **Complaint log** (§13 P2).
+13. **Pemisahan 2 akun owner** (Mas Jovanca & Mas Deandre) (§1, §3).
 
 Detail teknis backend untuk item di atas ada di `docs/PERMINTAAN-BACKEND.md`.

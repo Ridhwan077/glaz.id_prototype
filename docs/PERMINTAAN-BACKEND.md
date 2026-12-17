@@ -1,89 +1,44 @@
 # Permintaan Backend — GLAZ.ID
 
-> Dokumen ini **hanya berisi tugas yang BELUM dikerjakan backend**. Item yang sudah selesai
-> (link booking publik, antrean `booking-requests`, open pool + klaim, pagination booking, hapus staff,
-> absensi `from/to`, edit booking, pembatasan role, dll.) sudah dihapus agar daftar tetap jelas.
->
-> Terakhir diperbarui: 17 Des 2026.
+> Dokumen ini **hanya berisi tugas atau backlog yang BELUM dikerjakan backend** per **17 Des 2026 (pasca PR #24)**.
+> Item yang sudah selesai di `main` (link booking publik + kolom `package_id`, antrean `booking-requests`, open pool + perbaikan lock `FOR UPDATE` di `BookingRepository.findByIdForUpdate`, normalisasi nomor telepon `PhoneNormalizer`, proteksi hapus booking `DONE`, seed paket **Coating Prestige**, validasi bentrok jadwal sisi server `HTTP 409`, pagination booking, soft-delete staff, absensi `from/to`, dan RBAC anti-BOLA/BFLA) telah dihapus dari daftar belum dikerjakan.
 
 ---
 
-## 🔴 Prioritas Tinggi
+## 🔴 Prioritas Tinggi (Bug Kecil Tersisa)
 
-### 1. BUG — Klaim tugas staff gagal (`POST /api/bookings/{id}/claim`)
-Saat staff menekan "Ambil Tugas", backend melempar error JDBC/MySQL pada query penguncian:
-```
-JDBC exception ... You have an error in your SQL syntax ...
-FROM bookings b1_0 WHERE b1_0.id=? FOR UPDATE
-```
-Asal: `bookingRepository.findByIdForUpdate` (`@Lock(PESSIMISTIC_WRITE)`) di `BookingService.claimBooking`.
-- Catatan uji: di MariaDB 10.4 lokal, `... FOR UPDATE` (termasuk daftar kolom penuh + prepared statement
-  dengan `?`) **berjalan normal** — jadi kemungkinan soal cara Hibernate/dialect men-generate lock.
-- **Aksi:** cek stack trace + SQL hasil generate; cek dialect (mis. `MariaDBDialect`), lalu perbaiki
-  query/locking agar klaim berhasil.
+### 1. Fallback `travelAllowance` untuk input `travelFee` manual tanpa `distanceKm`
+Pada `BookingService.freezeTechnicianPayouts` (baris 634–635), `travelAllowance` teknisi selalu dihitung dari `appSettingService.calculateTravelFee(booking.getDistanceKm())`. Jika Owner mengisi nominal `travelFee` secara manual tanpa mengisi `distanceKm`, pelanggan tetap ditagih dan preview frontend menampilkan uang jalan tersebut, tetapi snapshot `booking_staff.travel_allowance` tersimpan `Rp0`.
+- **Aksi:** gunakan `booking.getTravelFee()` bila lokasi `HOME_SERVICE` dan `booking.getTravelFee() > 0` (dengan fallback ke `calculateTravelFee(booking.getDistanceKm())`).
 
-### 2. Normalisasi nomor telepon & pencocokan pelanggan (anti-duplikat)
-Saat ini pelanggan dicocokkan hanya dengan `phone.trim()` → penulisan berbeda (spasi, `-`, `+62` vs `0`)
-membuat **pelanggan duplikat**.
-- **Aksi:**
-  - Normalisasi nomor: buang **spasi & `-`**, samakan prefiks **`+62` / `0`**.
-  - `confirmQueueItem` & `createCustomer`: cari berdasar nomor **sudah dinormalisasi**; jika ada → pakai
-    yang itu (jangan buat baru).
-  - **Nama boleh sama** (bukan kunci); kunci = nomor telepon.
-  - **Alamat tetap per booking** (`home_service_address`), tidak menimpa alamat pelanggan.
-  - (Opsional) skrip pembersihan data ganda lama.
+---
 
-### 3. Inventory & Stock Opname
+## 🟡 Backlog Opsional (Di Luar MVP / Project Plan Inti)
+
+### 2. Inventory & Stock Opname (Opsional — di luar MVP Use Case & Project Plan)
 Belum ada tabel/endpoint.
-- **Aksi:** tabel `inventory_items` + `inventory_movements` (+ stok masuk/keluar, stock opname, histori),
-  endpoint CRUD & pencatatan pemakaian per booking, khusus OWNER.
-- Referensi kebutuhan: `docs/REQUIREMENT-GATHERING.md` §9.
+- **Aksi (bila dilanjutkan pasca-capstone):** tabel `inventory_items` + `inventory_movements`, endpoint CRUD & pencatatan pemakaian per booking, khusus OWNER (referensi RG §9).
 
-### 4. Status Pembayaran Bertingkat (DP / Lunas / Refund)
-Saat ini hanya boolean `isPaid` (turunan ada/tidaknya Cash In). Status pekerjaan sudah dipisah dari
-status pembayaran, tapi pembayaran belum bertingkat.
-- **Aksi:** tambah `payment_status` + `paid_amount` (DP, pelunasan, refund), dan dokumentasi alurnya.
-- Referensi: RG §4B, §10.
+### 3. Status Pembayaran Bertingkat (DP / Lunas / Refund)
+Saat ini memakai boolean `isPaid` (turunan ada/tidaknya `CASH_IN`).
+- **Aksi:** tambah `payment_status` + `paid_amount` (DP, pelunasan, refund) sesuai RG §4B & §10.
 
----
+### 4. FIFO penjadwalan ketat & histori perubahan jadwal terpisah
+- **FIFO:** urutan daftar booking saat ini memakai tanggal terbaru (`bookingDate DESC, startTime ASC`), belum antrean *first-in* ketat (RG §4C).
+- **Histori perubahan jadwal:** reschedule masih dicatat di kolom `notes`, belum tabel riwayat terpisah.
 
-## 🟡 Prioritas Sedang
-
-### 5. Kolom `package_id` di skema `booking_requests`
-Kode sudah menyimpan paket antrean (`BookingRequestQueue.servicePackage`, `BookingQueueItemDto.packageId`),
-tetapi **fresh import DB** berpotensi error *"Unknown column 'package_id'"* bila kolom belum ada.
-- **Aksi:** pastikan kolom **`package_id`** ada di skema `booking_requests` (dump/migration/DDL).
-  *(Di DB lokal sudah ditambahkan manual.)*
-
-### 6. Seed Paket Prestige
-RG menyebut 3 tier coating (Essential, Plus, Prestige); yang ter-seed baru Essential & Plus.
-- **Aksi:** seed baris **Prestige** di `service_packages` + `package_prices`
-  (RG §7: S 4.500.000 / M 4.900.000 / L 5.400.000 / XL 6.000.000). Konfirmasi juga selisih contoh
-  booking Rp4.000.000 vs pricelist Rp4.500.000.
-
-### 7. Validasi bentrok jadwal di server
-Frontend sudah memperingatkan bentrok (client-side), tapi belum ada validasi di backend.
-- **Aksi:** tolak/peringatkan di `POST /api/bookings` bila staf bentrok (anti dilewati via API langsung).
-
-### 8. FIFO penjadwalan + histori perubahan jadwal
-- **FIFO:** saat ini urutan booking mengikuti tanggal, bukan *first-in* (sesuai RG §4C).
-- **Histori perubahan jadwal:** saat ini reschedule hanya ditulis di `notes`, belum entitas riwayat.
-
-### 9. Gaji bulanan dipisah dari komisi
-- **Aksi:** entitas `payroll` / slip gaji bulanan terpisah dari komisi per pekerjaan (RG §8).
-
-### 10. Harga vendor / harga jual
-- **Aksi:** tabel harga modal (vendor) & harga jual per item/layanan (RG §7C).
+### 5. Gaji bulanan terpisah dari komisi & harga vendor / harga modal
+- **Aksi:** entitas `payroll` / slip gaji bulanan terpisah dari komisi per pekerjaan (RG §8) dan kolom harga modal/vendor per paket (RG §7C).
 
 ---
 
-## ⚪ Prioritas Rendah (lanjutan)
+## ⚪ Prioritas Rendah (Pengembangan Lanjutan)
 
+- **Jembatan Backend-to-AI untuk endpoint RAG** (`POST /api/ai/rag/ask` → FastAPI `POST /v1/rag/ask`, saat ini RAG baru aktif di microservice FastAPI).
 - **Google Calendar API** — OAuth + sinkronisasi event (RG §5).
-- **Reminder / WhatsApp otomatis** — kirim otomatis (sekarang masih menyiapkan link manual) (RG §11).
-- **AI Chatbot** — menjawab paket/harga (RG §12).
+- **Reminder / WhatsApp otomatis** — kirim otomatis via WhatsApp Cloud API (sekarang menyiapkan link pesan manual) (RG §11).
 - **Complaint log** — tabel + endpoint keluhan pelanggan (RG §13 P2).
-- **Pemisahan 2 akun Owner** (Mas Jovanca & Mas Deandre) — pembeda owner (RG §1, §3).
+- **Pemisahan 2 akun Owner** (Mas Jovanca & Mas Deandre) — pembeda audit per owner (RG §1, §3).
 - **`invoice_number` + kirim otomatis invoice** — opsional; nomor resmi & pengiriman email/WhatsApp.
 
 ---

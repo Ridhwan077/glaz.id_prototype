@@ -93,10 +93,16 @@ Terakhir tekan **Simpan**.
   Selesai / Dibatalkan. *(Saat status menjadi "Selesai", uang masuk otomatis tercatat di Keuangan.)*
 - **Ubah jadwal** (tombol putar) untuk memindahkan tanggal/jam.
 - **Lihat detail** (tombol dokumen) untuk informasi lengkap pesanan.
-- **Hapus** booking (tombol tempat sampah) bila salah input.
+- **Hapus** booking (tombol tempat sampah) bila salah input. *(Booking yang sudah berstatus **Selesai** dikunci dari penghapusan agar catatan kas tetap aman.)*
 - **Status pembayaran** terlihat jelas: **Lunas** atau **Belum Lunas**.
 - **Halaman** (10/25/50 baris per halaman) agar daftar tidak kepanjangan.
 - **Unduh** daftar booking ke Excel/PDF.
+
+**Tautan Booking Publik & Antrean Konfirmasi:**
+
+- Tekan tombol **Buat Tautan Booking Publik** untuk membuat alamat formulir sekali pakai (berlaku 30 menit) yang bisa langsung disalin dan dikirim ke WhatsApp pelanggan.
+- Pelanggan cukup membuka tautan tersebut dari HP tanpa perlu login, lalu mengisi data diri, kendaraan, paket yang diminati, dan jadwal pilihan.
+- Pengajuan yang dikirim pelanggan masuk ke **Panel Antrean Konfirmasi** (belum langsung mengubah jadwal aktif). Anda dapat meninjau detailnya, menentukan teknisi dan harga final, lalu menekan **Konfirmasi** (masuk ke Daftar Booking) atau **Tolak**.
 
 ### 4.3 Kalender
 
@@ -187,10 +193,11 @@ komputer/HP Anda dan siap dipakai untuk rapat atau arsip.
 
 Setelah masuk dengan akun staff, menu yang tersedia:
 
-### 6.1 Dashboard & Absensi
+### 6.1 Dashboard, Absensi, & Tugas Tersedia (Open Pool)
 
 - Melakukan **Absen Masuk** saat mulai bekerja dan **Absen Pulang** saat selesai.
-- Melihat status kehadiran hari ini.
+- Melihat status kehadiran hari ini (otomatis tercatat di rekap absensi Owner).
+- **Tugas Tersedia (*Open Pool*):** melihat daftar booking yang belum memiliki teknisi dan menekan **Ambil Tugas** untuk mengklaim pekerjaan tersebut ke jadwal pribadi. Sistem otomatis menolak jika jadwalnya bertabrakan dengan tugas Anda yang lain atau sudah diambil rekan lain.
 
 ### 6.2 Tugas Saya
 

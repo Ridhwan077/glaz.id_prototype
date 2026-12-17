@@ -1,7 +1,7 @@
 import logo from '../../assets/glaz-logo.png';
 
 /**
- * GLNZ — Premium Auto Detail brand lockup (official logo asset).
+ * GLAZ.ID — Premium Auto Detail brand lockup (official logo asset).
  *
  * The bundled asset is the monochrome white glyph on a transparent background.
  * For the light theme it is inverted (see `.glaz-logo` in index.css) so it
@@ -13,7 +13,7 @@ export default function GlazLogo({ size = 40, className = '' }) {
   return (
     <img
       src={logo}
-      alt="GLNZ — Premium Auto Detail"
+      alt="GLAZ.ID — Premium Auto Detail"
       height={size}
       style={{ height: size }}
       draggable={false}
