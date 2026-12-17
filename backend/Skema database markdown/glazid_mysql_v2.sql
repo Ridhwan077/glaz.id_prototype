@@ -20,6 +20,8 @@ USE `glazid`;
 -- ----------------------------------------------------------------------------
 -- Drop existing tables (reverse dependency order)
 -- ----------------------------------------------------------------------------
+DROP TABLE IF EXISTS `booking_requests`;
+DROP TABLE IF EXISTS `booking_links`;
 DROP TABLE IF EXISTS `forecast_logs`;
 DROP TABLE IF EXISTS `staff_attendance`;
 DROP TABLE IF EXISTS `maintenance_reminders`;
@@ -316,6 +318,56 @@ CREATE TABLE `forecast_logs` (
   PRIMARY KEY (`id`),
   KEY `idx_forecast_logs_week` (`target_week_start`),
   KEY `idx_forecast_logs_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------------------------
+-- 15. Table: booking_links (NEW - one-time expiring public customer booking links)
+-- ----------------------------------------------------------------------------
+CREATE TABLE `booking_links` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `token` VARCHAR(64) NOT NULL COMMENT 'Token acak URL-safe (SecureRandom) untuk link booking publik',
+  `expires_at` DATETIME NOT NULL COMMENT 'Waktu kadaluwarsa link (default: created_at + 30 menit)',
+  `used_at` DATETIME NULL COMMENT 'Waktu saat customer menekan Confirm (NULL = belum dipakai)',
+  `booking_id` INT NULL COMMENT 'Referensi ke booking PENDING yang terbentuk setelah Confirm',
+  `created_by` INT NULL COMMENT 'User (Owner/Admin) yang membuat link',
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_booking_links_token` (`token`),
+  KEY `idx_booking_links_expires_at` (`expires_at`),
+  KEY `fk_booking_links_booking` (`booking_id`),
+  KEY `fk_booking_links_user` (`created_by`),
+  CONSTRAINT `fk_booking_links_booking` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_booking_links_user` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------------------------
+-- 16. Table: booking_requests (NEW - staging queue for public customer bookings before Owner confirmation)
+-- ----------------------------------------------------------------------------
+CREATE TABLE `booking_requests` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `customer_name` VARCHAR(150) NOT NULL,
+  `customer_phone` VARCHAR(50) NOT NULL,
+  `customer_address` TEXT NULL,
+  `customer_area` VARCHAR(100) NULL,
+  `vehicle_brand` VARCHAR(100) NOT NULL,
+  `vehicle_model` VARCHAR(100) NOT NULL,
+  `vehicle_size` ENUM('S', 'M', 'L', 'XL') NOT NULL DEFAULT 'M',
+  `vehicle_plate_number` VARCHAR(50) NULL,
+  `vehicle_color` VARCHAR(50) NULL,
+  `preferred_date` DATE NULL,
+  `preferred_time` TIME NULL,
+  `location` ENUM('WORKSHOP', 'HOME_SERVICE') NOT NULL DEFAULT 'WORKSHOP',
+  `home_service_address` TEXT NULL,
+  `service_area` VARCHAR(100) NULL,
+  `package_id` INT NULL COMMENT 'Paket layanan yang dipilih customer di form publik (opsional)',
+  `service_request` TEXT NULL COMMENT 'Permintaan layanan teks bebas dari form customer',
+  `notes` TEXT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_booking_requests_created_at` (`created_at`),
+  KEY `fk_booking_requests_package` (`package_id`),
+  CONSTRAINT `fk_booking_requests_package` FOREIGN KEY (`package_id`) REFERENCES `service_packages` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================

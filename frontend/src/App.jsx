@@ -7,6 +7,7 @@ import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import StaffDashboard from './pages/StaffDashboard';
 import StaffTasks from './pages/StaffTasks';
+import StaffAttendance from './pages/StaffAttendance';
 import StaffSchedule from './pages/StaffSchedule';
 import BookingList from './pages/BookingList';
 import BookingForm from './pages/BookingForm';
@@ -17,6 +18,7 @@ import StaffManagement from './pages/StaffManagement';
 import FinancePage from './pages/FinancePage';
 import RemindersPage from './pages/RemindersPage';
 import SettingsPage from './pages/SettingsPage';
+import PublicBooking from './pages/PublicBooking';
 import { Loader2 } from 'lucide-react';
 
 function ProtectedRoute({ children, ownerOnly = false, staffOnly = false }) {
@@ -61,6 +63,7 @@ export default function App() {
           <Routes>
             {/* Public Route */}
             <Route path="/login" element={<Login />} />
+            <Route path="/booking/publik" element={<PublicBooking />} />
 
             {/* Protected Routes */}
             <Route
@@ -79,6 +82,14 @@ export default function App() {
                 element={
                   <ProtectedRoute staffOnly>
                     <StaffTasks />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="my-attendance"
+                element={
+                  <ProtectedRoute staffOnly>
+                    <StaffAttendance />
                   </ProtectedRoute>
                 }
               />
@@ -113,6 +124,14 @@ export default function App() {
                 element={
                   <ProtectedRoute ownerOnly>
                     <BookingList />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="booking/:id/edit"
+                element={
+                  <ProtectedRoute ownerOnly>
+                    <BookingForm />
                   </ProtectedRoute>
                 }
               />

@@ -4,8 +4,13 @@ import com.glazid.dto.*;
 import com.glazid.entity.*;
 import com.glazid.repository.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -64,16 +69,145 @@ public class BookingService {
     }
 
     @Transactional(readOnly = true)
+    public PageResponseDto<BookingDto> getPaginatedBookings(
+            String search, String status, String date, Long staffId, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), 100);
+
+        String normalizedSearch = (search != null && !search.trim().isEmpty()) ? search.trim() : null;
+
+        Booking.BookingStatus parsedStatus = null;
+        if (status != null && !status.trim().isEmpty() && !status.equalsIgnoreCase("ALL")) {
+            try {
+                parsedStatus = Booking.BookingStatus.valueOf(status.trim().toUpperCase());
+            } catch (IllegalArgumentException ignored) {}
+        }
+
+        LocalDate parsedDate = null;
+        if (date != null && !date.trim().isEmpty()) {
+            parsedDate = LocalDate.parse(date.trim());
+        }
+
+        Page<Booking> bookingPage = bookingRepository.findFilteredBookings(
+                normalizedSearch, parsedStatus, parsedDate, staffId, PageRequest.of(safePage, safeSize));
+
+        List<BookingDto> content = bookingPage.getContent().stream()
+                .map(this::toDto)
+                .collect(Collectors.toList());
+
+        return PageResponseDto.<BookingDto>builder()
+                .content(content)
+                .page(bookingPage.getNumber())
+                .size(bookingPage.getSize())
+                .totalElements(bookingPage.getTotalElements())
+                .totalPages(bookingPage.getTotalPages())
+                .build();
+    }
+
+    @Transactional(readOnly = true)
     public List<BookingDto> getBookingsBetweenDates(LocalDate start, LocalDate end) {
         return bookingRepository.findByBookingDateBetweenOrderByBookingDateAscStartTimeAsc(start, end)
                 .stream().map(this::toDto).collect(Collectors.toList());
     }
 
+    /**
+     * Open Pool: returns active (PENDING / SCHEDULED) bookings that have no assigned technician yet.
+     */
     @Transactional(readOnly = true)
-    public BookingDto getBookingById(Long id) {
+    public List<BookingDto> getOpenBookings() {
+        return bookingRepository.findOpenBookings().stream()
+                .map(this::toDto)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Open Pool Claim: atomically assigns the authenticated STAFF user to an unassigned booking.
+     * Uses PESSIMISTIC_WRITE (SELECT ... FOR UPDATE) to prevent double-claim race conditions.
+     */
+    @Transactional
+    public BookingDto claimBooking(Long bookingId, String username) {
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new AccessDeniedException("User tidak ditemukan"));
+        if (user.getRole() != User.Role.STAFF) {
+            throw new AccessDeniedException("Hanya akun staf teknisi yang dapat mengambil pekerjaan dari open pool");
+        }
+        Staff staff = staffRepository.findByUserId(user.getId())
+                .orElseThrow(() -> new AccessDeniedException("Profil staf tidak ditemukan untuk akun Anda"));
+        if (!Boolean.TRUE.equals(staff.getIsActive())) {
+            throw new AccessDeniedException("Akun staf tidak aktif");
+        }
+
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Booking tidak ditemukan dengan ID: " + bookingId));
+
+        if (booking.getStatus() != Booking.BookingStatus.PENDING
+                && booking.getStatus() != Booking.BookingStatus.SCHEDULED) {
+            throw new IllegalArgumentException(
+                    "Booking dengan status " + booking.getStatus().name() + " tidak dapat diambil dari open pool");
+        }
+
+        if (booking.getAssignedStaff() != null && !booking.getAssignedStaff().isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Pekerjaan ini sudah diambil oleh teknisi lain");
+        }
+
+        // Validate schedule conflict for claiming staff
+        validateStaffScheduleConflict(
+                booking.getBookingDate(),
+                booking.getStartTime(),
+                booking.getEstimatedDurationHours(),
+                List.of(staff.getId()),
+                booking.getId()
+        );
+
+        BookingStaff assignment = bookingStaffRepository.save(BookingStaff.builder()
+                .booking(booking)
+                .staff(staff)
+                .build());
+        booking.getAssignedStaff().add(assignment);
+
+        if (booking.getStatus() == Booking.BookingStatus.PENDING) {
+            booking.setStatus(Booking.BookingStatus.SCHEDULED);
+        }
+
+        Booking saved = bookingRepository.save(booking);
+        return toDto(saved);
+    }
+
+    /**
+     * Anti-BOLA: If caller is STAFF, enforce that they can only query bookings assigned to themselves.
+     */
+    @Transactional(readOnly = true)
+    public Long resolveStaffScopeForCaller(String username, Long requestedStaffId) {
+        if (username == null) {
+            return requestedStaffId;
+        }
+        User user = userRepository.findByUsername(username).orElse(null);
+        if (user == null || user.getRole() != User.Role.STAFF) {
+            return requestedStaffId;
+        }
+        Long ownStaffId = user.getStaff() != null ? user.getStaff().getId() : null;
+        if (ownStaffId == null) {
+            throw new AccessDeniedException("Profil staf tidak ditemukan untuk akun Anda");
+        }
+        if (requestedStaffId != null && !requestedStaffId.equals(ownStaffId)) {
+            throw new AccessDeniedException("Anda tidak memiliki akses ke jadwal atau tugas staf lain");
+        }
+        return ownStaffId;
+    }
+
+    @Transactional(readOnly = true)
+    public BookingDto getBookingById(Long id, String username) {
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Booking tidak ditemukan dengan ID: " + id));
+        verifyStaffBookingAccess(booking, username, "Anda tidak memiliki akses ke detail booking ini");
         return toDto(booking);
+    }
+
+    @Transactional(readOnly = true)
+    public BookingDto getBookingById(Long id) {
+        return getBookingById(id, null);
     }
 
     @Transactional
@@ -128,6 +262,17 @@ public class BookingService {
         Double duration = request.getEstimatedDurationHours();
         if (duration == null || duration <= 0) {
             duration = pkg.getEstimatedDurationHours() != null ? pkg.getEstimatedDurationHours() : 3.0;
+        }
+
+        // 6. Validate technician schedule conflicts before saving
+        if (request.getStaffIds() != null && !request.getStaffIds().isEmpty()) {
+            validateStaffScheduleConflict(
+                    request.getBookingDate(),
+                    request.getStartTime(),
+                    duration,
+                    request.getStaffIds(),
+                    null
+            );
         }
 
         Booking booking = Booking.builder()
@@ -243,6 +388,22 @@ public class BookingService {
             booking.setNotes(request.getNotes());
         }
 
+        // Validate technician schedule conflicts before persisting update
+        List<Long> effectiveStaffIds = request.getStaffIds() != null
+                ? request.getStaffIds()
+                : booking.getAssignedStaff().stream()
+                        .map(bs -> bs.getStaff().getId())
+                        .collect(Collectors.toList());
+        if (!effectiveStaffIds.isEmpty()) {
+            validateStaffScheduleConflict(
+                    booking.getBookingDate(),
+                    booking.getStartTime(),
+                    booking.getEstimatedDurationHours(),
+                    effectiveStaffIds,
+                    booking.getId()
+            );
+        }
+
         // Staff update
         if (request.getStaffIds() != null) {
             bookingStaffRepository.deleteByBookingId(booking.getId());
@@ -259,11 +420,19 @@ public class BookingService {
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Booking tidak ditemukan dengan ID: " + id));
 
+        // Anti-BOLA: STAFF can only update status of bookings assigned to them
+        verifyStaffBookingAccess(booking, username, "Anda hanya dapat mengubah status booking yang ditugaskan kepada Anda");
+
         Booking.BookingStatus newStatus;
         try {
             newStatus = Booking.BookingStatus.valueOf(newStatusStr.toUpperCase());
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("Status tidak valid: " + newStatusStr);
+        }
+
+        // Prevent STAFF from cancelling bookings
+        if (newStatus == Booking.BookingStatus.CANCELLED && isStaffUser(username)) {
+            throw new AccessDeniedException("Hanya Owner yang dapat membatalkan booking");
         }
 
         // RULE: Require at least 1 assigned technician before moving to DONE
@@ -316,6 +485,19 @@ public class BookingService {
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Booking tidak ditemukan dengan ID: " + id));
 
+        List<Long> assignedStaffIds = booking.getAssignedStaff().stream()
+                .map(bs -> bs.getStaff().getId())
+                .collect(Collectors.toList());
+        if (!assignedStaffIds.isEmpty()) {
+            validateStaffScheduleConflict(
+                    request.getNewDate(),
+                    request.getNewStartTime(),
+                    booking.getEstimatedDurationHours(),
+                    assignedStaffIds,
+                    booking.getId()
+            );
+        }
+
         booking.setBookingDate(request.getNewDate());
         booking.setStartTime(request.getNewStartTime());
 
@@ -344,6 +526,92 @@ public class BookingService {
 
         // 3. Delete the booking entity
         bookingRepository.delete(booking);
+    }
+
+    /**
+     * Validates that none of the specified technicians already have an overlapping active booking
+     * on the same date. Throws 409 Conflict with details if a clash is detected.
+     */
+    public void validateStaffScheduleConflict(
+            LocalDate date,
+            LocalTime startTime,
+            Double durationHours,
+            List<Long> staffIds,
+            Long excludeBookingId) {
+        if (date == null || startTime == null || staffIds == null || staffIds.isEmpty()) {
+            return;
+        }
+
+        double newDuration = (durationHours != null && durationHours > 0) ? durationHours : 3.0;
+        int newStartMin = startTime.getHour() * 60 + startTime.getMinute();
+        int newEndMin = newStartMin + (int) Math.round(newDuration * 60.0);
+
+        List<Booking> sameDayBookings = bookingRepository.findByBookingDateOrderByStartTimeAsc(date);
+        for (Booking existing : sameDayBookings) {
+            if (excludeBookingId != null && excludeBookingId.equals(existing.getId())) {
+                continue;
+            }
+            if (existing.getStatus() == Booking.BookingStatus.CANCELLED
+                    || existing.getStatus() == Booking.BookingStatus.DONE) {
+                continue;
+            }
+            if (existing.getStartTime() == null || existing.getAssignedStaff() == null || existing.getAssignedStaff().isEmpty()) {
+                continue;
+            }
+
+            double existingDuration = (existing.getEstimatedDurationHours() != null && existing.getEstimatedDurationHours() > 0)
+                    ? existing.getEstimatedDurationHours()
+                    : 3.0;
+            int existingStartMin = existing.getStartTime().getHour() * 60 + existing.getStartTime().getMinute();
+            int existingEndMin = existingStartMin + (int) Math.round(existingDuration * 60.0);
+
+            boolean overlaps = newStartMin < existingEndMin && existingStartMin < newEndMin;
+            if (!overlaps) {
+                continue;
+            }
+
+            for (BookingStaff bs : existing.getAssignedStaff()) {
+                Long assignedId = bs.getStaff().getId();
+                if (staffIds.contains(assignedId)) {
+                    String staffName = bs.getStaff().getUser() != null
+                            ? bs.getStaff().getUser().getFullName()
+                            : "Staf #" + assignedId;
+                    String existingRange = formatMinutes(existingStartMin) + "-" + formatMinutes(existingEndMin);
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Jadwal bentrok: " + staffName + " sudah ditugaskan pada Booking #"
+                                    + existing.getId() + " (" + existingRange + ")"
+                    );
+                }
+            }
+        }
+    }
+
+    private String formatMinutes(int totalMinutes) {
+        int h = (totalMinutes / 60) % 24;
+        int m = totalMinutes % 60;
+        return String.format("%02d:%02d", h, m);
+    }
+
+    private boolean isStaffUser(String username) {
+        if (username == null) return false;
+        return userRepository.findByUsername(username)
+                .map(u -> u.getRole() == User.Role.STAFF)
+                .orElse(false);
+    }
+
+    private void verifyStaffBookingAccess(Booking booking, String username, String errorMessage) {
+        if (username == null) return;
+        User user = userRepository.findByUsername(username).orElse(null);
+        if (user == null || user.getRole() != User.Role.STAFF) {
+            return;
+        }
+        Long ownStaffId = user.getStaff() != null ? user.getStaff().getId() : null;
+        boolean assigned = ownStaffId != null && booking.getAssignedStaff().stream()
+                .anyMatch(bs -> bs.getStaff().getId().equals(ownStaffId));
+        if (!assigned) {
+            throw new AccessDeniedException(errorMessage);
+        }
     }
 
     private void assignStaffToBooking(Booking booking, List<Long> staffIds) {

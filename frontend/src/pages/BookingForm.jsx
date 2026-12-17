@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import {
   Calendar,
   Clock,
@@ -13,19 +13,35 @@ import {
   ArrowLeft,
   Loader2,
   Check,
+  Search,
 } from 'lucide-react';
 import { customerAPI, vehicleAPI, serviceAPI, staffAPI, bookingAPI, appSettingAPI } from '../services/api';
 import Button from '../components/ui/Button';
 import { useToast } from '../components/ui/Toast';
 import { numberSetting } from '../utils/bookingHelpers';
 
+// Label ramah untuk field booking -> dipakai saat menampilkan error validasi.
+const BOOKING_FIELD_LABELS = {
+  customerId: 'Pelanggan',
+  vehicleId: 'Kendaraan',
+  packageId: 'Paket layanan',
+  bookingDate: 'Tanggal booking',
+  startTime: 'Jam mulai',
+  location: 'Lokasi layanan',
+  homeServiceAddress: 'Alamat Home Service',
+  distanceKm: 'Jarak (km)',
+};
+
 export default function BookingForm() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { id: editId } = useParams();
+  const isEdit = Boolean(editId);
   const { showToast } = useToast();
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
 
   // Travel fee rules from app settings (existing config endpoint)
   const [travelConfig, setTravelConfig] = useState({
@@ -36,6 +52,16 @@ export default function BookingForm() {
     tripMultiplier: 1,
   });
   const [travelFeeManual, setTravelFeeManual] = useState(false);
+
+  // Bookings already scheduled on the selected date (for clash detection)
+  const [dayBookings, setDayBookings] = useState([]);
+
+  // Searchable customer picker (contains search)
+  const [customerQuery, setCustomerQuery] = useState('');
+  const [customerResults, setCustomerResults] = useState([]);
+  const [customerDropdownOpen, setCustomerDropdownOpen] = useState(false);
+  const [vehicleQuery, setVehicleQuery] = useState('');
+  const [vehicleDropdownOpen, setVehicleDropdownOpen] = useState(false);
 
   // Reference lists from DB
   const [customers, setCustomers] = useState([]);
@@ -110,6 +136,37 @@ export default function BookingForm() {
           commissionRate: rawRate > 1 ? rawRate / 100 : rawRate,
           tripMultiplier: numberSetting(settingsMap, 'travel_trip_multiplier', 1),
         });
+
+        // Mode edit: muat data booking lalu isi form.
+        if (editId) {
+          const bRes = await bookingAPI.getById(editId);
+          const b = bRes.data || {};
+          setFormData((prev) => ({
+            ...prev,
+            customerId: b.customerId,
+            vehicleId: b.vehicleId,
+            packageId: b.packageId,
+            bookingDate: b.bookingDate || prev.bookingDate,
+            startTime: b.startTime ? String(b.startTime).substring(0, 5) : prev.startTime,
+            estimatedDurationHours: b.estimatedDurationHours ?? prev.estimatedDurationHours,
+            location: b.location || 'WORKSHOP',
+            homeServiceAddress: b.homeServiceAddress || '',
+            serviceArea: b.serviceArea || '',
+            distanceKm: b.distanceKm != null ? String(b.distanceKm) : '',
+            travelFee: b.travelFee != null ? String(b.travelFee) : '',
+            isCustomPrice: Boolean(b.isCustomPrice),
+            customPrice: b.customPrice != null ? String(b.customPrice) : '',
+            customPriceReason: b.customPriceReason || '',
+            notes: b.notes || '',
+            staffIds: (b.assignedStaff || []).map((s) => s.id),
+            newVehicleSize: b.vehicleSize || prev.newVehicleSize,
+            standardPrice: b.standardPrice ?? prev.standardPrice,
+          }));
+          setIsNewCustomer(false);
+          setIsNewVehicle(false);
+          if (b.customerId) loadVehiclesForCustomer(b.customerId, b.vehicleId);
+          return;
+        }
 
         const preselectedCustomerId = location.state?.customerId;
         const preselectedVehicleId = location.state?.vehicleId;
@@ -202,9 +259,64 @@ export default function BookingForm() {
     );
   }, [formData.distanceKm, formData.location, travelConfig, travelFeeManual]);
 
+  // Load existing bookings for the chosen date so we can flag schedule clashes.
+  useEffect(() => {
+    if (!formData.bookingDate) {
+      setDayBookings([]);
+      return;
+    }
+    let active = true;
+    bookingAPI
+      .getAll({ date: formData.bookingDate })
+      .then((res) => {
+        if (active) setDayBookings(res.data || []);
+      })
+      .catch(() => {
+        if (active) setDayBookings([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [formData.bookingDate]);
+
+  // Cari pelanggan terdaftar (logic contains) via endpoint pencarian backend.
+  useEffect(() => {
+    if (isNewCustomer) return;
+    const q = customerQuery.trim();
+    if (q === '') {
+      setCustomerResults(customers);
+      return;
+    }
+    const timer = setTimeout(() => {
+      customerAPI
+        .getAll({ search: q })
+        .then((res) => setCustomerResults(res.data || []))
+        .catch(() => {});
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [customerQuery, isNewCustomer, customers]);
+
+  // Sinkronkan tulisan pada kolom kendaraan dengan kendaraan yang terpilih.
+  useEffect(() => {
+    const v = vehicles.find((x) => x.id === formData.vehicleId);
+    if (v) setVehicleQuery(`${v.brand} ${v.model}`);
+  }, [vehicles, formData.vehicleId]);
+
   const handleCustomerChange = (cid) => {
     setFormData((prev) => ({ ...prev, customerId: cid }));
     loadVehiclesForCustomer(cid);
+  };
+
+  const handlePickCustomer = (c) => {
+    handleCustomerChange(c.id);
+    setCustomerQuery(c.name);
+    setCustomerDropdownOpen(false);
+  };
+
+  const handlePickVehicle = (v) => {
+    setFormData((prev) => ({ ...prev, vehicleId: v.id, newVehicleSize: v.size }));
+    setVehicleQuery(`${v.brand} ${v.model}`);
+    setVehicleDropdownOpen(false);
   };
 
   const handleStaffToggle = (id) => {
@@ -219,6 +331,7 @@ export default function BookingForm() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setFormError('');
     setSubmitting(true);
 
     try {
@@ -274,12 +387,28 @@ export default function BookingForm() {
         staffIds: formData.staffIds,
       };
 
-      await bookingAPI.create(payload);
-      showToast('Booking baru berhasil dibuat!', 'success');
+      if (isEdit) {
+        await bookingAPI.update(editId, payload);
+        showToast('Booking berhasil diperbarui!', 'success');
+      } else {
+        await bookingAPI.create(payload);
+        showToast('Booking baru berhasil dibuat!', 'success');
+      }
       navigate('/booking');
     } catch (err) {
-      const msg = err.response?.data?.message || 'Gagal membuat booking. Periksa kelengkapan data.';
-      showToast(msg, 'error');
+      const data = err.response?.data;
+      const fieldErrors = data?.fieldErrors;
+      if (fieldErrors && Object.keys(fieldErrors).length) {
+        const detail = Object.entries(fieldErrors)
+          .map(([field, message]) => `• ${BOOKING_FIELD_LABELS[field] || field}: ${message}`)
+          .join('\n');
+        setFormError(`Data berikut belum lengkap atau tidak valid:\n${detail}`);
+        showToast('Ada data yang belum lengkap — lihat detail di bagian bawah form.', 'error');
+      } else {
+        const msg = data?.message || 'Gagal membuat booking. Periksa kelengkapan data.';
+        setFormError(msg);
+        showToast(msg, 'error');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -337,6 +466,48 @@ export default function BookingForm() {
   });
   const totalLaborCost = laborRows.reduce((sum, row) => sum + row.payout, 0);
 
+  // Client-side schedule clash detection (same staff, overlapping time).
+  const toMinutes = (t) => {
+    if (!t) return null;
+    const [h, m] = String(t).substring(0, 5).split(':').map(Number);
+    if (Number.isNaN(h) || Number.isNaN(m)) return null;
+    return h * 60 + m;
+  };
+  const conflictInfo = (() => {
+    const start = toMinutes(formData.startTime);
+    const dur = (parseFloat(formData.estimatedDurationHours) || 0) * 60;
+    if (start == null || !formData.staffIds.length) return [];
+    const end = start + dur;
+    const list = [];
+    formData.staffIds.forEach((sid) => {
+      const staffName = staffList.find((s) => s.id === sid)?.fullName || `Staf #${sid}`;
+      dayBookings.forEach((b) => {
+        if (b.status === 'CANCELLED') return;
+        if (!b.assignedStaff?.some((s) => s.id === sid)) return;
+        const bStart = toMinutes(b.startTime);
+        if (bStart == null) return;
+        const bEnd = bStart + (b.estimatedDurationHours || 0) * 60;
+        if (start < bEnd && bStart < end) {
+          list.push({
+            staffName,
+            bookingId: b.id,
+            bookingStart: String(b.startTime).substring(0, 5),
+            customerName: b.customerName,
+          });
+        }
+      });
+    });
+    return list;
+  })();
+
+  const vehicleResults = (() => {
+    const q = vehicleQuery.trim().toLowerCase();
+    if (q === '') return vehicles;
+    return vehicles.filter((v) =>
+      `${v.brand} ${v.model} ${v.plateNumber || ''}`.toLowerCase().includes(q)
+    );
+  })();
+
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       {/* Header */}
@@ -349,7 +520,7 @@ export default function BookingForm() {
         </button>
         <div>
           <h1 className="text-2xl font-heading font-bold text-text-primary">
-            Buat Booking Layanan Baru
+            {isEdit ? 'Edit Booking Layanan' : 'Buat Booking Layanan Baru'}
           </h1>
           <p className="text-xs text-text-muted mt-0.5">
             Daftarkan booking studio atau home service dengan kalkulasi harga otomatis
@@ -394,21 +565,59 @@ export default function BookingForm() {
           </div>
 
           {!isNewCustomer ? (
-            <div>
+            <div className="relative">
               <label className="block text-xs font-label font-medium text-text-secondary mb-1">
-                Pilih Pelanggan Terdaftar
+                Cari Pelanggan Terdaftar
               </label>
-              <select
-                value={formData.customerId}
-                onChange={(e) => handleCustomerChange(Number(e.target.value))}
-                className="w-full px-3 py-2.5 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
-              >
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} — {c.phone}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={customerQuery}
+                  onChange={(e) => {
+                    setCustomerQuery(e.target.value);
+                    setCustomerDropdownOpen(true);
+                  }}
+                  onFocus={() => setCustomerDropdownOpen(true)}
+                  placeholder="Ketik nama atau nomor HP pelanggan…"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
+                />
+              </div>
+
+              {(() => {
+                const sel = customers.find((c) => c.id === formData.customerId);
+                return sel ? (
+                  <p className="text-[11px] text-text-muted mt-1.5">
+                    Terpilih: <strong className="text-text-primary">{sel.name}</strong> — {sel.phone}
+                  </p>
+                ) : null;
+              })()}
+
+              {customerDropdownOpen && (
+                <>
+                  <div className="fixed inset-0 z-10" onClick={() => setCustomerDropdownOpen(false)} />
+                  <div className="absolute z-20 mt-1 w-full max-h-60 overflow-y-auto rounded-lg bg-card-bg border border-border shadow-lg">
+                    {customerResults.length === 0 ? (
+                      <div className="px-3 py-3 text-xs text-text-muted">
+                        Pelanggan tidak ditemukan. Pakai "+ Pelanggan Baru" bila belum terdaftar.
+                      </div>
+                    ) : (
+                      customerResults.map((c) => (
+                        <button
+                          type="button"
+                          key={c.id}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handlePickCustomer(c)}
+                          className="w-full text-left px-3 py-2 hover:bg-card-bg-alt border-b border-border/40 last:border-0 cursor-pointer"
+                        >
+                          <span className="block text-xs font-medium text-text-primary">{c.name}</span>
+                          <span className="block text-[11px] text-text-muted font-mono">{c.phone}</span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -474,7 +683,7 @@ export default function BookingForm() {
                       : 'bg-card-bg-alt text-text-secondary'
                   }`}
                 >
-                  Pilih Garasi
+                  Pilih Kendaraan
                 </button>
                 <button
                   type="button"
@@ -492,29 +701,64 @@ export default function BookingForm() {
           </div>
 
           {!isNewVehicle && vehicles.length > 0 ? (
-            <div>
+            <div className="relative">
               <label className="block text-xs font-label font-medium text-text-secondary mb-1">
                 Pilih Kendaraan Milik Pelanggan
               </label>
-              <select
-                value={formData.vehicleId}
-                onChange={(e) => {
-                  const vid = Number(e.target.value);
-                  const selV = vehicles.find((v) => v.id === vid);
-                  setFormData((prev) => ({
-                    ...prev,
-                    vehicleId: vid,
-                    newVehicleSize: selV ? selV.size : prev.newVehicleSize,
-                  }));
-                }}
-                className="w-full px-3 py-2.5 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
-              >
-                {vehicles.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.brand} {v.model} ({v.plateNumber || 'Tanpa Plat'}) — Ukuran {v.size}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={vehicleQuery}
+                  onChange={(e) => {
+                    setVehicleQuery(e.target.value);
+                    setVehicleDropdownOpen(true);
+                  }}
+                  onFocus={() => setVehicleDropdownOpen(true)}
+                  placeholder="Ketik merek, model, atau plat nomor…"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
+                />
+              </div>
+
+              {(() => {
+                const sel = vehicles.find((v) => v.id === formData.vehicleId);
+                return sel ? (
+                  <p className="text-[11px] text-text-muted mt-1.5">
+                    Terpilih: <strong className="text-text-primary">{sel.brand} {sel.model}</strong>{' '}
+                    ({sel.plateNumber || 'Tanpa Plat'}) — Ukuran {sel.size}
+                  </p>
+                ) : null;
+              })()}
+
+              {vehicleDropdownOpen && (
+                <>
+                  <div className="fixed inset-0 z-10" onClick={() => setVehicleDropdownOpen(false)} />
+                  <div className="absolute z-20 mt-1 w-full max-h-60 overflow-y-auto rounded-lg bg-card-bg border border-border shadow-lg">
+                    {vehicleResults.length === 0 ? (
+                      <div className="px-3 py-3 text-xs text-text-muted">
+                        Kendaraan tidak ditemukan.
+                      </div>
+                    ) : (
+                      vehicleResults.map((v) => (
+                        <button
+                          type="button"
+                          key={v.id}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handlePickVehicle(v)}
+                          className="w-full text-left px-3 py-2 hover:bg-card-bg-alt border-b border-border/40 last:border-0 cursor-pointer"
+                        >
+                          <span className="block text-xs font-medium text-text-primary">
+                            {v.brand} {v.model}
+                          </span>
+                          <span className="block text-[11px] text-text-muted font-mono">
+                            {v.plateNumber || 'Tanpa Plat'} — Ukuran {v.size}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -798,6 +1042,24 @@ export default function BookingForm() {
             })}
           </div>
 
+          {conflictInfo.length > 0 && (
+            <div className="p-3.5 rounded-lg bg-notice-warning-bg border border-notice-warning-border text-notice-warning-text text-xs space-y-1">
+              <div className="flex items-center gap-2 font-label font-semibold text-warning">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                Kemungkinan Jadwal Bertabrakan
+              </div>
+              {conflictInfo.map((c, i) => (
+                <p key={`${c.bookingId}-${i}`} className="leading-relaxed">
+                  <strong>{c.staffName}</strong> sudah menangani Booking #{c.bookingId} pukul{' '}
+                  {c.bookingStart} WIB ({c.customerName}) pada tanggal ini.
+                </p>
+              ))}
+              <p className="text-[11px] text-notice-warning-text/80 italic">
+                Periksa kembali jam pengerjaan atau pilih teknisi lain agar tidak bertabrakan.
+              </p>
+            </div>
+          )}
+
           {assignedCount > 0 && (
             <div className="p-3.5 rounded-lg bg-card-bg-alt border border-border/60 space-y-2 text-xs">
               <div className="flex items-center justify-between">
@@ -930,13 +1192,19 @@ export default function BookingForm() {
           </div>
         </div>
 
+        {formError && (
+          <div className="p-4 rounded-lg bg-danger/18 border border-danger/45 text-danger text-xs whitespace-pre-line leading-relaxed">
+            {formError}
+          </div>
+        )}
+
         {/* Action Buttons */}
         <div className="flex justify-end gap-3 pt-4 border-t border-border">
           <Button variant="outline" size="md" onClick={() => navigate(-1)} disabled={submitting}>
             Batal
           </Button>
           <Button variant="primary" size="md" type="submit" loading={submitting}>
-            Simpan & Konfirmasi Booking
+            {isEdit ? 'Simpan Perubahan' : 'Simpan & Konfirmasi Booking'}
           </Button>
         </div>
       </form>

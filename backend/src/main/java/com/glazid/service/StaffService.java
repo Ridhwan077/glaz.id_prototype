@@ -2,15 +2,19 @@ package com.glazid.service;
 
 import com.glazid.dto.StaffDto;
 import com.glazid.dto.StaffRequest;
+import com.glazid.entity.Booking;
+import com.glazid.entity.BookingStaff;
 import com.glazid.entity.Staff;
 import com.glazid.entity.User;
 import com.glazid.repository.BookingStaffRepository;
 import com.glazid.repository.StaffRepository;
 import com.glazid.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -113,6 +117,41 @@ public class StaffService {
 
         Staff updated = staffRepository.save(staff);
         return toDto(updated);
+    }
+
+    /**
+     * Soft-delete (deactivate) a staff member and their linked User account so historical
+     * bookings, payouts, and attendance records remain intact.
+     * Blocks deletion if the staff member still has active (PENDING / SCHEDULED / IN_PROGRESS) tasks.
+     */
+    @Transactional
+    public void deleteStaff(Long id) {
+        Staff staff = staffRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Staf tidak ditemukan dengan ID: " + id));
+
+        List<BookingStaff> assignments = bookingStaffRepository.findByStaffId(id);
+        long activeTasks = assignments.stream()
+                .map(BookingStaff::getBooking)
+                .filter(b -> b != null && (
+                        b.getStatus() == Booking.BookingStatus.PENDING
+                                || b.getStatus() == Booking.BookingStatus.SCHEDULED
+                                || b.getStatus() == Booking.BookingStatus.IN_PROGRESS))
+                .count();
+
+        if (activeTasks > 0) {
+            throw new IllegalArgumentException(
+                    "Staf tidak dapat dihapus karena masih memiliki " + activeTasks + " tugas booking aktif");
+        }
+
+        staff.setIsActive(false);
+        staffRepository.save(staff);
+
+        User user = staff.getUser();
+        if (user != null) {
+            user.setIsActive(false);
+            userRepository.save(user);
+        }
     }
 
     public StaffDto toDto(Staff s) {

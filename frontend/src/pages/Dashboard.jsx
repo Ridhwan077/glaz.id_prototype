@@ -15,8 +15,15 @@ import {
   MapPin,
   ShieldCheck,
   Check,
+  Link2,
+  Copy,
+  MessageCircle,
+  Inbox,
+  X,
 } from 'lucide-react';
-import { dashboardAPI, financeAPI } from '../services/api';
+import { dashboardAPI, financeAPI, bookingLinkAPI, bookingRequestAPI, serviceAPI, staffAPI, appSettingAPI } from '../services/api';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
+import { numberSetting } from '../utils/bookingHelpers';
 import LicensePlate from '../components/ui/LicensePlate';
 import Modal from '../components/ui/Modal';
 import Button from '../components/ui/Button';
@@ -28,6 +35,34 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [expenseSubmitting, setExpenseSubmitting] = useState(false);
+
+  // Generate link booking untuk customer
+  const [linkModalOpen, setLinkModalOpen] = useState(false);
+  const [bookingLink, setBookingLink] = useState(null);
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+
+  // Antrean customer (dari form booking publik)
+  const [queue, setQueue] = useState([]);
+  const [queueModalOpen, setQueueModalOpen] = useState(false);
+  const [queueItem, setQueueItem] = useState(null);
+  const [queueSubmitting, setQueueSubmitting] = useState(false);
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [masterPackages, setMasterPackages] = useState([]);
+  const [masterStaff, setMasterStaff] = useState([]);
+  const [travelCfg, setTravelCfg] = useState({ freeKm: 10, travelRate: 7000 });
+  const [queueForm, setQueueForm] = useState({
+    packageId: '',
+    bookingDate: '',
+    startTime: '09:00',
+    location: 'WORKSHOP',
+    homeServiceAddress: '',
+    serviceArea: '',
+    distanceKm: '',
+    travelFee: '',
+    notes: '',
+    staffIds: [],
+  });
   const [expenseForm, setExpenseForm] = useState({
     amount: '',
     category: 'Operasional',
@@ -52,6 +87,36 @@ export default function Dashboard() {
   useEffect(() => {
     fetchDashboard();
   }, []);
+
+  useEffect(() => {
+    bookingRequestAPI.getQueue().then((r) => setQueue(r.data || [])).catch(() => {});
+    Promise.all([
+      serviceAPI.getPackages().catch(() => ({ data: [] })),
+      staffAPI.getAll().catch(() => ({ data: [] })),
+      appSettingAPI.getAll().catch(() => ({ data: [] })),
+    ]).then(([p, s, cfg]) => {
+      setMasterPackages(p.data || []);
+      setMasterStaff(s.data || []);
+      const map = Object.fromEntries((cfg.data || []).map((x) => [x.settingKey, x.settingValue]));
+      setTravelCfg({
+        freeKm: numberSetting(map, 'free_km', 10),
+        travelRate: numberSetting(map, 'travel_rate_per_km', 7000),
+      });
+    });
+  }, []);
+
+  // Uang jalan otomatis untuk antrean Home Service
+  useEffect(() => {
+    if (queueForm.location !== 'HOME_SERVICE') return;
+    const km = parseFloat(queueForm.distanceKm);
+    const auto =
+      Number.isFinite(km) && km > travelCfg.freeKm
+        ? Math.round((km - travelCfg.freeKm) * travelCfg.travelRate)
+        : 0;
+    setQueueForm((prev) =>
+      prev.travelFee === String(auto) ? prev : { ...prev, travelFee: String(auto) }
+    );
+  }, [queueForm.distanceKm, queueForm.location, travelCfg]);
 
   const handleExpenseSubmit = async (e) => {
     e.preventDefault();
@@ -78,6 +143,106 @@ export default function Dashboard() {
       showToast(err.response?.data?.message || 'Gagal mencatat pengeluaran', 'error');
     } finally {
       setExpenseSubmitting(false);
+    }
+  };
+
+  const handleGenerateLink = async () => {
+    setLinkBusy(true);
+    try {
+      const res = await bookingLinkAPI.create();
+      const link = res.data || {};
+      const url =
+        link.publicUrl ||
+        `${window.location.origin}${link.publicPath || `/booking/publik?token=${link.token || ''}`}`;
+      setBookingLink({ ...link, url });
+      setLinkCopied(false);
+      setLinkModalOpen(true);
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Gagal membuat link booking', 'error');
+    } finally {
+      setLinkBusy(false);
+    }
+  };
+
+  const handleCopyLink = async () => {
+    if (!bookingLink?.url) return;
+    try {
+      await navigator.clipboard.writeText(bookingLink.url);
+      setLinkCopied(true);
+      showToast('Link disalin ke clipboard', 'success');
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      showToast('Gagal menyalin otomatis — silakan salin manual.', 'warning');
+    }
+  };
+
+  const openQueueModal = (item) => {
+    setQueueItem(item);
+    setQueueForm({
+      packageId: item.packageId ? String(item.packageId) : '',
+      bookingDate: item.preferredDate || '',
+      startTime: item.preferredTime ? String(item.preferredTime).substring(0, 5) : '09:00',
+      location: item.location || 'WORKSHOP',
+      homeServiceAddress: item.homeServiceAddress || '',
+      serviceArea: item.serviceArea || '',
+      distanceKm: '',
+      travelFee: '',
+      notes: item.notes || '',
+      staffIds: [],
+    });
+    setQueueModalOpen(true);
+  };
+
+  const handleConfirmQueue = async (e) => {
+    e.preventDefault();
+    if (!queueForm.packageId) {
+      showToast('Pilih paket layanan resmi terlebih dahulu', 'warning');
+      return;
+    }
+    setQueueSubmitting(true);
+    try {
+      const km = parseFloat(queueForm.distanceKm);
+      const isHome = queueForm.location === 'HOME_SERVICE';
+      const payload = {
+        packageId: Number(queueForm.packageId),
+        bookingDate: queueForm.bookingDate || undefined,
+        startTime: queueForm.startTime
+          ? queueForm.startTime.length === 5
+            ? queueForm.startTime + ':00'
+            : queueForm.startTime
+          : undefined,
+        location: queueForm.location,
+        homeServiceAddress: isHome ? queueForm.homeServiceAddress : undefined,
+        serviceArea: isHome ? queueForm.serviceArea : undefined,
+        distanceKm: isHome && Number.isFinite(km) ? km : undefined,
+        travelFee: isHome && queueForm.travelFee !== '' ? parseFloat(queueForm.travelFee) : undefined,
+        notes: queueForm.notes || undefined,
+        staffIds: queueForm.staffIds,
+      };
+      await bookingRequestAPI.confirm(queueItem.id, payload);
+      showToast('Antrean dikonfirmasi — booking berhasil dibuat', 'success');
+      setQueueModalOpen(false);
+      bookingRequestAPI.getQueue().then((r) => setQueue(r.data || [])).catch(() => {});
+      fetchDashboard();
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Gagal mengonfirmasi antrean', 'error');
+    } finally {
+      setQueueSubmitting(false);
+    }
+  };
+
+  const handleRejectQueue = async () => {
+    if (!rejectTarget) return;
+    setQueueSubmitting(true);
+    try {
+      await bookingRequestAPI.reject(rejectTarget.id);
+      showToast('Antrean diabaikan', 'success');
+      setRejectTarget(null);
+      bookingRequestAPI.getQueue().then((r) => setQueue(r.data || [])).catch(() => {});
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Gagal mengabaikan antrean', 'error');
+    } finally {
+      setQueueSubmitting(false);
     }
   };
 
@@ -113,11 +278,19 @@ export default function Dashboard() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl lg:text-3xl font-heading font-bold text-text-primary tracking-tight">
-            {greeting || 'Halo, Mas Arap & Mas Andre'}
+            {greeting || 'Halo, Jovanca & Deandre'}
           </h1>
           <div className="flex items-center gap-2 mt-1.5 text-xs font-label text-text-secondary">
             <CalendarIcon className="w-3.5 h-3.5 opacity-70" />
-            <span>{currentDateFormatted || 'Sabtu, 24 Oktober 2026'}</span>
+            <span>
+              {currentDateFormatted ||
+                new Date().toLocaleDateString('id-ID', {
+                  weekday: 'long',
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                })}
+            </span>
           </div>
         </div>
 
@@ -130,6 +303,20 @@ export default function Dashboard() {
             <span>Catat Pengeluaran</span>
           </button>
 
+          <button
+            onClick={handleGenerateLink}
+            disabled={linkBusy}
+            title="Buat link formulir booking untuk customer"
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-card-bg-alt hover:bg-card-bg border border-border-light text-xs font-label font-semibold text-text-primary transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {linkBusy ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Link2 className="w-4 h-4 text-text-secondary" />
+            )}
+            <span>Link Booking</span>
+          </button>
+
           <Link
             to="/booking/new"
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-secondary hover:bg-secondary-dark text-neutral font-label font-bold text-xs transition-colors shadow-sm cursor-pointer"
@@ -140,8 +327,8 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* 2. OPERATIONAL SUMMARY (4 CARDS) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 2. OPERATIONAL SUMMARY (4 CARDS) — horizontal scroll di HP agar panel penting tetap tinggi di layar */}
+      <div className="flex gap-4 overflow-x-auto pb-2 snap-x [&>*]:min-w-[260px] [&>*]:snap-start sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:overflow-visible sm:pb-0 sm:[&>*]:min-w-0">
         {/* Card 1: BOOKING HARI INI */}
         <div className="p-5 rounded-xl bg-card-bg-alt/90 border border-border/80 relative overflow-hidden flex flex-col justify-between">
           <div className="flex items-center justify-between">
@@ -152,13 +339,13 @@ export default function Dashboard() {
           </div>
           <div className="my-3">
             <span className="text-3xl font-heading font-bold text-text-primary">
-              {summary?.todayBookingsTotal ?? 8}
+              {summary?.todayBookingsTotal ?? 0}
             </span>
           </div>
           <div className="text-xs text-text-muted">
-            <span>{summary?.todayBookingsStudio ?? 6} Studio</span>
+            <span>{summary?.todayBookingsStudio ?? 0} Studio</span>
             <span className="mx-1.5">•</span>
-            <span>{summary?.todayBookingsHomeService ?? 2} Home Service</span>
+            <span>{summary?.todayBookingsHomeService ?? 0} Home Service</span>
           </div>
         </div>
 
@@ -172,7 +359,7 @@ export default function Dashboard() {
           </div>
           <div className="my-3">
             <span className="text-3xl font-heading font-bold text-text-primary">
-              {summary?.inProgressCount ?? 4}
+              {summary?.inProgressCount ?? 0}
             </span>
           </div>
           <div className="text-xs text-text-muted">
@@ -190,7 +377,7 @@ export default function Dashboard() {
           </div>
           <div className="my-3">
             <span className="text-3xl font-heading font-bold text-text-primary">
-              {summary?.doneTodayCount ?? 5}
+              {summary?.doneTodayCount ?? 0}
             </span>
           </div>
           <div className="text-xs text-text-muted">
@@ -208,18 +395,100 @@ export default function Dashboard() {
           </div>
           <div className="my-3 flex items-center gap-3">
             <span className="text-3xl font-heading font-bold text-text-primary">
-              {summary?.followUpCount ?? 2}
+              {summary?.followUpCount ?? 0}
             </span>
             <span className="px-2 py-0.5 rounded text-[11px] font-label font-medium bg-warning/24 text-warning border border-warning/45">
               Perhatian
             </span>
           </div>
           <div className="text-xs text-text-muted">
-            <span>{summary?.unassignedStaffCount ?? 1} Belum ada staf</span>
+            <span>{summary?.unassignedStaffCount ?? 0} Belum ada staf</span>
             <span className="mx-1.5">•</span>
-            <span>{summary?.rescheduledCount ?? 1} Reschedule</span>
+            <span>{summary?.rescheduledCount ?? 0} Reschedule</span>
           </div>
         </div>
+      </div>
+
+      {/* 2b. ANTREAN CUSTOMER (dari form booking publik) */}
+      <div className="rounded-xl bg-card-bg border border-primary/30 overflow-hidden shadow-sm">
+        <div className="px-6 py-4 border-b border-border/80 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Inbox className="w-4 h-4 text-primary" />
+            <div>
+              <h2 className="text-base font-heading font-semibold text-text-primary">
+                Antrean Customer
+              </h2>
+              <p className="text-xs text-text-muted mt-0.5">
+                Permintaan booking dari link publik — tinjau, edit, lalu konfirmasi
+              </p>
+            </div>
+          </div>
+          <span
+            className={`px-3 py-1 rounded text-xs font-label border ${
+              queue.length > 0
+                ? 'bg-warning/24 text-warning border-warning/45'
+                : 'bg-card-bg-alt text-text-muted border-border'
+            }`}
+          >
+            {queue.length} menunggu
+          </span>
+        </div>
+
+        {queue.length === 0 ? (
+          <div className="px-6 py-8 text-center text-xs text-text-muted">
+            Belum ada permintaan dari form publik.
+          </div>
+        ) : (
+          <div className="divide-y divide-border/50">
+            {queue.map((q) => (
+              <div
+                key={q.id}
+                className="px-6 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-sm font-heading font-semibold text-text-primary">
+                    {q.customerName}{' '}
+                    <span className="text-text-muted font-mono text-xs">• {q.customerPhone}</span>
+                  </div>
+                  <div className="text-xs text-text-secondary">
+                    {q.vehicleBrand} {q.vehicleModel} ({q.vehicleSize})
+                    {q.vehiclePlateNumber && ` • ${q.vehiclePlateNumber}`}
+                  </div>
+                  <div className="text-xs">
+                    <span className="text-text-muted">Paket dipilih: </span>
+                    <strong className="text-text-primary">
+                      {q.packageName ||
+                        masterPackages.find((p) => p.id === q.packageId)?.name ||
+                        'Belum dipilih'}
+                    </strong>
+                  </div>
+                  <div className="text-[11px] text-text-muted">
+                    {q.preferredDate || '-'}
+                    {q.preferredTime ? ` ${String(q.preferredTime).substring(0, 5)}` : ''} •{' '}
+                    {q.location === 'HOME_SERVICE' ? 'Home Service' : 'Studio'}
+                    {q.serviceRequest && ` • ${q.serviceRequest}`}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <button
+                    onClick={() => openQueueModal(q)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-light text-white text-xs font-label font-semibold cursor-pointer"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    Edit & Konfirmasi
+                  </button>
+                  <button
+                    onClick={() => setRejectTarget(q)}
+                    className="p-1.5 rounded bg-card-bg border border-border text-danger hover:bg-danger/18 cursor-pointer"
+                    title="Abaikan antrean"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* 3. JADWAL LAYANAN HARI INI TABLE */}
@@ -512,6 +781,291 @@ export default function Dashboard() {
           </div>
         </form>
       </Modal>
+
+      <Modal
+        isOpen={linkModalOpen}
+        onClose={() => setLinkModalOpen(false)}
+        title="Link Booking untuk Customer"
+        subtitle="Kirim link ini ke customer agar mereka mengisi form booking sendiri."
+        maxWidth="max-w-lg"
+      >
+        <div className="space-y-4 text-xs">
+          <div className="p-3 rounded-lg bg-card-bg-alt border border-border space-y-1.5">
+            <span className="text-text-muted text-[11px] block">Tautan formulir:</span>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                readOnly
+                value={bookingLink?.url || ''}
+                onFocus={(e) => e.target.select()}
+                className="flex-1 px-3 py-2 rounded-lg bg-input-bg border border-input-border text-[11px] font-mono text-text-primary focus:outline-none"
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                icon={linkCopied ? Check : Copy}
+                onClick={handleCopyLink}
+              >
+                {linkCopied ? 'Tersalin' : 'Salin'}
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-2 text-[11px] text-text-muted leading-relaxed">
+            <Clock className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
+            <span>
+              Berlaku {bookingLink?.expiresInMinutes || 0} menit dan hanya bisa dipakai sekali.
+              {bookingLink?.expiresAt && (
+                <> Kedaluwarsa: {new Date(bookingLink.expiresAt).toLocaleString('id-ID')}.</>
+              )}
+            </span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:justify-end gap-2 pt-3 border-t border-border">
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(
+                `Halo! Silakan isi formulir booking GLAZ.ID melalui tautan berikut: ${bookingLink?.url || ''}`
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-500/45 text-emerald-500 hover:bg-emerald-500/16 text-xs font-label font-semibold transition-colors"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              Bagikan via WhatsApp
+            </a>
+            <Button variant="outline" size="sm" onClick={() => setLinkModalOpen(false)}>
+              Tutup
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* KONFIRMASI ANTREAN CUSTOMER */}
+      <Modal
+        isOpen={queueModalOpen}
+        onClose={() => setQueueModalOpen(false)}
+        title="Konfirmasi Antrean Customer"
+        subtitle={
+          queueItem
+            ? `${queueItem.customerName} • ${queueItem.vehicleBrand} ${queueItem.vehicleModel}`
+            : ''
+        }
+        maxWidth="max-w-lg"
+      >
+        <form onSubmit={handleConfirmQueue} className="space-y-4">
+          <div className="p-3 rounded-lg bg-card-bg-alt border border-border text-xs space-y-0.5">
+            <div className="text-text-muted">Permintaan dari pelanggan:</div>
+            <div className="text-text-primary font-medium">
+              {queueItem?.vehicleBrand} {queueItem?.vehicleModel} ({queueItem?.vehicleSize})
+              {queueItem?.vehiclePlateNumber ? ` • ${queueItem.vehiclePlateNumber}` : ''}
+            </div>
+            <div className="text-text-secondary">
+              Paket pilihan customer:{' '}
+              <strong className="text-text-primary">
+                {queueItem?.packageName ||
+                  masterPackages.find((p) => p.id === queueItem?.packageId)?.name ||
+                  '—'}
+              </strong>
+            </div>
+            <div className="text-text-secondary">
+              {queueItem?.preferredDate || '-'}
+              {queueItem?.preferredTime ? ` ${String(queueItem.preferredTime).substring(0, 5)}` : ''}
+              {queueItem?.serviceRequest ? ` • ${queueItem.serviceRequest}` : ''}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-label font-medium text-text-secondary mb-1">
+              Paket Layanan Resmi *
+            </label>
+            <select
+              required
+              value={queueForm.packageId}
+              onChange={(e) => setQueueForm({ ...queueForm, packageId: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
+            >
+              <option value="">— Pilih paket —</option>
+              {masterPackages.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                  {p.categoryName ? ` (${p.categoryName})` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-label font-medium text-text-secondary mb-1">
+                Tanggal
+              </label>
+              <input
+                type="date"
+                value={queueForm.bookingDate}
+                onChange={(e) => setQueueForm({ ...queueForm, bookingDate: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-label font-medium text-text-secondary mb-1">
+                Jam
+              </label>
+              <input
+                type="time"
+                value={queueForm.startTime}
+                onChange={(e) => setQueueForm({ ...queueForm, startTime: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary font-mono focus:outline-none focus:border-primary"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-label font-medium text-text-secondary mb-1">
+              Tempat Pengerjaan
+            </label>
+            <div className="flex gap-2">
+              {[
+                { v: 'WORKSHOP', l: 'Di Studio' },
+                { v: 'HOME_SERVICE', l: 'Home Service' },
+              ].map((o) => (
+                <button
+                  type="button"
+                  key={o.v}
+                  onClick={() => setQueueForm({ ...queueForm, location: o.v })}
+                  className={`flex-1 px-3 py-2 rounded-lg border text-xs font-label font-semibold cursor-pointer ${
+                    queueForm.location === o.v
+                      ? 'bg-primary text-white border-primary'
+                      : 'bg-card-bg-alt text-text-secondary border-border'
+                  }`}
+                >
+                  {o.l}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {queueForm.location === 'HOME_SERVICE' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-label font-medium text-text-secondary mb-1">
+                  Alamat
+                </label>
+                <input
+                  type="text"
+                  value={queueForm.homeServiceAddress}
+                  onChange={(e) => setQueueForm({ ...queueForm, homeServiceAddress: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-label font-medium text-text-secondary mb-1">
+                  Wilayah
+                </label>
+                <input
+                  type="text"
+                  value={queueForm.serviceArea}
+                  onChange={(e) => setQueueForm({ ...queueForm, serviceArea: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-label font-medium text-text-secondary mb-1">
+                  Jarak (km)
+                </label>
+                <input
+                  type="number"
+                  step="0.5"
+                  value={queueForm.distanceKm}
+                  onChange={(e) => setQueueForm({ ...queueForm, distanceKm: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary font-mono focus:outline-none focus:border-primary"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-label font-medium text-text-secondary mb-1">
+                  Uang Jalan (otomatis, bisa diubah)
+                </label>
+                <input
+                  type="number"
+                  value={queueForm.travelFee}
+                  onChange={(e) => setQueueForm({ ...queueForm, travelFee: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary font-mono focus:outline-none focus:border-primary"
+                />
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-label font-medium text-text-secondary mb-1">
+              Penugasan Teknisi (opsional)
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {masterStaff.map((s) => {
+                const sel = queueForm.staffIds.includes(s.id);
+                return (
+                  <button
+                    type="button"
+                    key={s.id}
+                    onClick={() =>
+                      setQueueForm({
+                        ...queueForm,
+                        staffIds: sel
+                          ? queueForm.staffIds.filter((x) => x !== s.id)
+                          : [...queueForm.staffIds, s.id],
+                      })
+                    }
+                    className={`px-3 py-2 rounded-lg border text-xs text-left cursor-pointer ${
+                      sel
+                        ? 'bg-primary/16 border-primary text-text-primary'
+                        : 'bg-card-bg-alt border-border text-text-secondary'
+                    }`}
+                  >
+                    {s.fullName}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-text-muted mt-1.5">
+              Biarkan kosong bila ingin staff mengambil sendiri nanti.
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-label font-medium text-text-secondary mb-1">
+              Catatan
+            </label>
+            <textarea
+              rows={2}
+              value={queueForm.notes}
+              onChange={(e) => setQueueForm({ ...queueForm, notes: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-border">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setQueueModalOpen(false)}
+              disabled={queueSubmitting}
+            >
+              Batal
+            </Button>
+            <Button variant="primary" size="sm" type="submit" loading={queueSubmitting} icon={Check}>
+              Konfirmasi &amp; Buat Booking
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={!!rejectTarget}
+        onClose={() => setRejectTarget(null)}
+        onConfirm={handleRejectQueue}
+        title="Abaikan Antrean"
+        message={`Abaikan permintaan dari ${rejectTarget?.customerName}? Data antrean akan dihapus dan booking tidak dibuat.`}
+        confirmText="Abaikan"
+        variant="danger"
+        loading={queueSubmitting}
+      />
     </div>
   );
 }

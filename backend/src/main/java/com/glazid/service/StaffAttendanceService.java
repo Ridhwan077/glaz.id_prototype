@@ -9,6 +9,7 @@ import com.glazid.repository.StaffAttendanceRepository;
 import com.glazid.repository.StaffRepository;
 import com.glazid.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +25,51 @@ public class StaffAttendanceService {
     private final StaffAttendanceRepository attendanceRepository;
     private final StaffRepository staffRepository;
     private final UserRepository userRepository;
+
+    @Transactional(readOnly = true)
+    public List<StaffAttendanceDto> getAttendanceForCaller(
+            LocalDate date, LocalDate from, LocalDate to, Long requestedStaffId, String username) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new IllegalArgumentException("Tanggal 'from' tidak boleh lebih besar dari tanggal 'to'");
+        }
+
+        if (username != null) {
+            User user = userRepository.findByUsername(username).orElse(null);
+            if (user != null && user.getRole() == User.Role.STAFF) {
+                Staff ownStaff = staffRepository.findByUserId(user.getId())
+                        .orElseThrow(() -> new AccessDeniedException("Profil staf tidak ditemukan untuk akun Anda"));
+                if (requestedStaffId != null && !requestedStaffId.equals(ownStaff.getId())) {
+                    throw new AccessDeniedException("Anda tidak memiliki akses ke absensi staf lain");
+                }
+                if (from != null && to != null) {
+                    return attendanceRepository
+                            .findByStaffIdAndAttendanceDateBetweenOrderByAttendanceDateDesc(ownStaff.getId(), from, to)
+                            .stream()
+                            .map(this::toDto)
+                            .collect(Collectors.toList());
+                }
+                if (date != null) {
+                    return attendanceRepository.findByStaffIdAndAttendanceDate(ownStaff.getId(), date)
+                            .map(a -> List.of(toDto(a)))
+                            .orElseGet(List::of);
+                }
+                return getAttendanceByStaff(ownStaff.getId());
+            }
+        }
+
+        if (from != null && to != null) {
+            List<StaffAttendance> range = requestedStaffId != null
+                    ? attendanceRepository.findByStaffIdAndAttendanceDateBetweenOrderByAttendanceDateDesc(
+                            requestedStaffId, from, to)
+                    : attendanceRepository.findByAttendanceDateBetweenOrderByAttendanceDateDescCheckInAtAsc(from, to);
+            return range.stream().map(this::toDto).collect(Collectors.toList());
+        }
+
+        if (requestedStaffId != null) {
+            return getAttendanceByStaff(requestedStaffId);
+        }
+        return getAttendanceByDate(date);
+    }
 
     @Transactional(readOnly = true)
     public List<StaffAttendanceDto> getAttendanceByDate(LocalDate date) {
@@ -78,12 +124,28 @@ public class StaffAttendanceService {
     }
 
     private Staff resolveStaff(Long staffId, String username) {
+        User user = username != null
+                ? userRepository.findByUsername(username)
+                        .orElseThrow(() -> new IllegalArgumentException("User tidak ditemukan: " + username))
+                : null;
+
+        // Anti-BOLA: STAFF can only check-in/check-out for themselves
+        if (user != null && user.getRole() == User.Role.STAFF) {
+            Staff ownStaff = staffRepository.findByUserId(user.getId())
+                    .orElseThrow(() -> new AccessDeniedException("Profil staf tidak ditemukan untuk akun Anda"));
+            if (staffId != null && !staffId.equals(ownStaff.getId())) {
+                throw new AccessDeniedException("Anda hanya dapat melakukan absensi untuk akun Anda sendiri");
+            }
+            return ownStaff;
+        }
+
         if (staffId != null) {
             return staffRepository.findById(staffId)
                     .orElseThrow(() -> new IllegalArgumentException("Staf tidak ditemukan dengan ID: " + staffId));
         }
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new IllegalArgumentException("User tidak ditemukan: " + username));
+        if (user == null) {
+            throw new IllegalArgumentException("User tidak ditemukan");
+        }
         return staffRepository.findByUserId(user.getId())
                 .orElseThrow(() -> new IllegalArgumentException("Profil staf tidak ditemukan untuk user: " + username));
     }

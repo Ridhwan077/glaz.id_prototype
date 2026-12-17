@@ -1,0 +1,160 @@
+{
+  "description": "Format data dan fitur mingguan untuk layanan prakiraan tim Gen AI (endpoint FastAPI POST /v1/forecast; dipanggil backend lewat /api/ai/forecast).",
+  "data_sources": {
+    "proxy": "City of Cincinnati Fleet Preventative Maintenance & Repair Work Orders (https://data.cincinnati-oh.gov/resource/2a8x-bxjm)",
+    "validation": "Ekspor Google Calendar GLAZ.ID periode 3 Nov 2025 - 15 Nov 2026 (54 minggu penuh di demo_riwayat_mingguan.csv; 46 baris dievaluasi di glaz_weekly_validation.csv setelah 8 minggu warm-up fitur)"
+  },
+  "week_definition": "Monday-Sunday",
+  "min_history_weeks": 8,
+  "features": [
+    {
+      "name": "ratio_last_week",
+      "meaning_id": "Perbandingan booking minggu terakhir terhadap rata-rata 4 minggu",
+      "formula": "log1p(bookings_t) - log1p(roll4_bookings)"
+    },
+    {
+      "name": "ratio_trend_4v8",
+      "meaning_id": "Tren rata-rata 4 minggu dibanding 8 minggu terakhir",
+      "formula": "log1p(roll4_bookings) - log1p(roll8_bookings)"
+    },
+    {
+      "name": "maintenance_share_4w",
+      "meaning_id": "Porsi pekerjaan maintenance dalam 4 minggu terakhir",
+      "formula": "sum(maintenance_4w) / sum(bookings_4w) atau 0 jika pembagi 0"
+    },
+    {
+      "name": "holiday_this_week",
+      "meaning_id": "Penanda minggu ini memiliki hari libur Senin-Jumat",
+      "formula": "1 jika ada libur pada Senin-Jumat di minggu t, selain itu 0"
+    },
+    {
+      "name": "holiday_next_week",
+      "meaning_id": "Penanda minggu target memiliki hari libur Senin-Jumat",
+      "formula": "1 jika ada libur pada Senin-Jumat di minggu t+1, selain itu 0"
+    }
+  ],
+  "target": "target_log_ratio",
+  "inverse_formula": "predicted_bookings = max(0, expm1(log1p(roll4_bookings) + predicted_log_ratio))",
+  "revenue_estimate": "estimated_revenue_idr = predicted_bookings * (sum(revenue_idr 8 minggu terakhir) / sum(bookings 8 minggu terakhir))",
+  "daily_estimate": {
+    "Senin": 0.0941,
+    "Selasa": 0.1255,
+    "Rabu": 0.1339,
+    "Kamis": 0.1444,
+    "Jumat": 0.113,
+    "Sabtu": 0.2029,
+    "Minggu": 0.1862
+  },
+  "holiday_calendar_id": [
+    "2025-08-17",
+    "2025-08-18",
+    "2025-09-05",
+    "2025-12-25",
+    "2025-12-26",
+    "2026-01-01",
+    "2026-01-16",
+    "2026-02-16",
+    "2026-02-17",
+    "2026-03-18",
+    "2026-03-19",
+    "2026-03-20",
+    "2026-03-21",
+    "2026-03-22",
+    "2026-03-23",
+    "2026-03-24",
+    "2026-04-03",
+    "2026-04-05",
+    "2026-05-01",
+    "2026-05-14",
+    "2026-05-15",
+    "2026-05-27",
+    "2026-05-28",
+    "2026-05-31",
+    "2026-06-01",
+    "2026-06-16",
+    "2026-08-17",
+    "2026-08-25",
+    "2026-12-24",
+    "2026-12-25"
+  ],
+  "holiday_calendar_valid_through": "2026-12-31",
+  "holiday_rule": "1 jika ada hari libur nasional atau cuti bersama jatuh pada Senin sampai Jumat di minggu tersebut",
+  "request_example": {
+    "target_week_start": "2026-11-09",
+    "weekly_history": [
+      {
+        "week_start": "2026-09-14",
+        "bookings": 17,
+        "maintenance_bookings": 5,
+        "revenue_idr": 21750000
+      },
+      {
+        "week_start": "2026-09-21",
+        "bookings": 9,
+        "maintenance_bookings": 5,
+        "revenue_idr": 13535000
+      },
+      {
+        "week_start": "2026-09-28",
+        "bookings": 10,
+        "maintenance_bookings": 2,
+        "revenue_idr": 16100000
+      },
+      {
+        "week_start": "2026-10-05",
+        "bookings": 11,
+        "maintenance_bookings": 1,
+        "revenue_idr": 32800000
+      },
+      {
+        "week_start": "2026-10-12",
+        "bookings": 11,
+        "maintenance_bookings": 8,
+        "revenue_idr": 25150000
+      },
+      {
+        "week_start": "2026-10-19",
+        "bookings": 10,
+        "maintenance_bookings": 5,
+        "revenue_idr": 10550000
+      },
+      {
+        "week_start": "2026-10-26",
+        "bookings": 4,
+        "maintenance_bookings": 2,
+        "revenue_idr": 5200000
+      },
+      {
+        "week_start": "2026-11-02",
+        "bookings": 7,
+        "maintenance_bookings": 0,
+        "revenue_idr": 14650000
+      }
+    ]
+  },
+  "response_example": {
+    "target_week_start": "2026-11-09",
+    "predicted_bookings": 8.4,
+    "estimated_revenue_idr": 14858000,
+    "daily_estimate": {
+      "Senin": 0.79,
+      "Selasa": 1.05,
+      "Rabu": 1.12,
+      "Kamis": 1.21,
+      "Jumat": 0.95,
+      "Sabtu": 1.7,
+      "Minggu": 1.56
+    },
+    "model_name": "contoh_uji_kelayakan_linear",
+    "rounding_note": "estimated_revenue_idr dibulatkan ke Rp 1.000; daily_estimate dapat berbeda sekitar 0,02 dari predicted_bookings karena pembulatan.",
+    "notes": "Ganti model_name dengan model terbaik pilihan tim Gen AI."
+  },
+  "notes_for_genai": [
+    "Gunakan metrik MAE dan WAPE, hindari MAPE karena beberapa bengkel memiliki minggu dengan 0 order.",
+    "Lakukan pembagian data berdasarkan waktu (kolom split), jangan acak.",
+    "Jangan masukkan kolom shop sebagai fitur model.",
+    "Evaluasi minimal pada tiga set uji: test, test_toko_baru, dan glaz_validation.",
+    "Bandingkan minimal 2 model (misalnya Ridge vs RandomForest, XGBoost, atau HistGradientBoosting dengan loss poisson) terhadap baseline naive_rata2_4minggu.",
+    "Periksa apakah fitur hari libur membantu atau justru menurunkan hasil pada glaz_validation karena arah efek libur di GLAZ.ID berbeda dari bengkel pemerintah kota."
+  ]
+}

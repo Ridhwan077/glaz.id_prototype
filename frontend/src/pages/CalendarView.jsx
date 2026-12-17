@@ -224,6 +224,8 @@ export default function CalendarView() {
       {/* MONTH VIEW */}
       {viewMode === 'MONTH' && (
         <div className="rounded-xl bg-card-bg border border-border/80 overflow-hidden shadow-sm">
+          <div className="overflow-x-auto">
+            <div className="min-w-[680px]">
           {/* Days of Week Header */}
           <div className="grid grid-cols-7 border-b border-border text-center text-xs font-label font-semibold text-text-muted py-2.5 bg-card-bg-alt/50">
             <span>Minggu</span>
@@ -307,6 +309,8 @@ export default function CalendarView() {
                 </div>
               );
             })}
+          </div>
+            </div>
           </div>
         </div>
       )}

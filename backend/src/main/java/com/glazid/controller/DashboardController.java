@@ -8,6 +8,7 @@ import com.glazid.service.DashboardService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -34,16 +35,25 @@ public class DashboardController {
             Authentication authentication) {
         Long targetStaffId = staffId;
 
-        // If not specified, look up staffId from authenticated user
-        if (targetStaffId == null && authentication != null) {
+        if (authentication != null) {
             User user = userRepository.findByUsername(authentication.getName()).orElse(null);
-            if (user != null && user.getStaff() != null) {
+            if (user != null && user.getRole() == User.Role.STAFF) {
+                Long ownStaffId = user.getStaff() != null ? user.getStaff().getId() : null;
+                if (ownStaffId == null) {
+                    throw new AccessDeniedException("Profil staf tidak ditemukan untuk akun Anda");
+                }
+                // Anti-BOLA: STAFF can only access their own dashboard
+                if (staffId != null && !staffId.equals(ownStaffId)) {
+                    throw new AccessDeniedException("Anda tidak memiliki akses ke dashboard staf lain");
+                }
+                targetStaffId = ownStaffId;
+            } else if (targetStaffId == null && user != null && user.getStaff() != null) {
                 targetStaffId = user.getStaff().getId();
             }
         }
 
         if (targetStaffId == null) {
-            targetStaffId = 1L; // fallback demo staff
+            targetStaffId = 1L;
         }
 
         return ResponseEntity.ok(dashboardService.getStaffDashboard(targetStaffId, date));

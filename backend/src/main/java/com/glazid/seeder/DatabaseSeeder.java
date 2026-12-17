@@ -4,7 +4,9 @@ import com.glazid.entity.*;
 import com.glazid.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -19,9 +21,13 @@ import java.time.LocalTime;
 import java.util.List;
 
 @Component
+@ConditionalOnProperty(name = "app.seed.enabled", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 @Slf4j
 public class DatabaseSeeder implements CommandLineRunner {
+
+    @Value("${app.seed.demo-bookings:false}")
+    private boolean seedDemoBookings;
 
     private final UserRepository userRepository;
     private final StaffRepository staffRepository;
@@ -44,7 +50,12 @@ public class DatabaseSeeder implements CommandLineRunner {
         log.info("Checking GLAZ.ID v2 database seeding status...");
 
         // 1. Seed default users & staff (passwords hashed with BCryptPasswordEncoder)
-        User owner = ensureUser("owner", "admin123", "Mas Arap & Mas Andre", User.Role.OWNER);
+        User owner = ensureUser("owner", "admin123", "Mas Jovanca & Mas Deandre", User.Role.OWNER);
+        // Sinkronkan nama tampilan owner walau database sudah pernah ter-seed sebelumnya.
+        if (!"Mas Jovanca & Mas Deandre".equals(owner.getFullName())) {
+            owner.setFullName("Mas Jovanca & Mas Deandre");
+            userRepository.save(owner);
+        }
         Staff s1 = ensureStaff("ahmad.rizky", "staff123", "Ahmad Rizky", "08123456001", "Jakarta Selatan", "Lead Detailer");
         Staff s2 = ensureStaff("bayu.pratama", "staff123", "Bayu Pratama", "08123456002", "Depok", "Detailer");
         Staff s3 = ensureStaff("dimas.mobile", "staff123", "Dimas (Mobile)", "08123456003", "Bekasi", "Detailer Mobile");
@@ -74,6 +85,10 @@ public class DatabaseSeeder implements CommandLineRunner {
                 "Paket coating menengah dengan perlindungan 3 tahun", "Fireball FX88",
                 "3 Tahun", "Garansi coating 3 tahun", 180, 8.0,
                 3000000, 3300000, 3600000, 4000000);
+        ensurePackage(coatingCat, "Coating Prestige",
+                "Paket coating premium dengan perlindungan 5 tahun", "Fireball Eternity",
+                "5 Tahun", "Garansi coating 5 tahun", 180, 12.0,
+                4500000, 4900000, 5400000, 6000000);
         ServicePackage pkgPpf = ensurePackage(ppfCat, "Full Body PPF Platinum",
                 "Perlindungan cat maksimal dengan self-healing technology", "XPEL Ultimate Plus",
                 "5 Tahun", "Garansi 5 tahun anti-yellowing & peeling", 180, 10.0,
@@ -115,7 +130,9 @@ public class DatabaseSeeder implements CommandLineRunner {
         Vehicle v8 = ensureVehicle(c8, "Mini", "Cooper S", Vehicle.VehicleSize.S, "B 9898 MNI", "Chili Red");
 
         // 5. Seed historical DONE bookings from classpath:seed/demo_riwayat_mingguan.csv
-        if (bookingRepository.count() == 0) {
+        if (!seedDemoBookings) {
+            log.info("app.seed.demo-bookings=false. Skipping dummy booking, cash transaction, reminder, and attendance seed.");
+        } else if (bookingRepository.count() == 0) {
             List<Customer> customers = List.of(c1, c2, c3, c4, c5, c6, c7, c8);
             List<Vehicle> vehicles = List.of(v1, v2, v3, v4, v5, v6, v7, v8);
             List<Staff> staffPool = List.of(s1, s2, s3, s4);
