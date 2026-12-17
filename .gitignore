@@ -23,6 +23,7 @@ dist-ssr
 *.sln
 *.sw?
 postman/
+dokumen-deploy/
 
 # Secrets & private raw data
 .env

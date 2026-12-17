@@ -7,7 +7,7 @@
 
 ## 🔴 Prioritas Tinggi (Bug Kecil Tersisa)
 
-### 1. ~~Fallback `travelAllowance` untuk input `travelFee` manual tanpa `distanceKm`~~ ✅ Selesai
+### 1. ~~Fallback travelAllowance untuk input travelFee manual tanpa distanceKm~~ ✅ Selesai
 - **Lokasi:** `backend/src/main/java/com/glazid/service/BookingService.java` (`freezeTechnicianPayouts`)
 - **Masalah:** Sebelumnya `travelAllowance` teknisi selalu dihitung ulang hanya dari `appSettingService.calculateTravelFee(booking.getDistanceKm())`. Jika Owner mengisi nominal `travelFee` secara manual tanpa mengisi `distanceKm`, pelanggan tetap ditagih dan preview frontend menampilkan uang jalan tersebut, tetapi snapshot `booking_staff.travel_allowance` tersimpan `Rp0`.
 - **Perbaikan:** Untuk booking `HOME_SERVICE`, `freezeTechnicianPayouts` kini memprioritaskan `booking.getTravelFee()` bila `> 0`, lalu jatuh ke `appSettingService.calculateTravelFee(booking.getDistanceKm())` sebagai *fallback*.
