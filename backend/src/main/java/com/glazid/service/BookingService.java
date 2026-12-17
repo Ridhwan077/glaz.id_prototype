@@ -644,9 +644,14 @@ public class BookingService {
     private void freezeTechnicianPayouts(Booking booking) {
         double basePay = appSettingService.getBasePayPerTechnician();
         double globalRate = appSettingService.getGlobalCommissionRate();
-        double travelAllowance = booking.getLocation() == Booking.BookingLocation.HOME_SERVICE
-                ? appSettingService.calculateTravelFee(booking.getDistanceKm())
-                : 0.0;
+        double travelAllowance = 0.0;
+        if (booking.getLocation() == Booking.BookingLocation.HOME_SERVICE) {
+            if (booking.getTravelFee() != null && booking.getTravelFee() > 0) {
+                travelAllowance = booking.getTravelFee();
+            } else {
+                travelAllowance = appSettingService.calculateTravelFee(booking.getDistanceKm());
+            }
+        }
         double servicePrice = booking.getServicePrice() != null ? booking.getServicePrice() : 0.0;
 
         for (BookingStaff bs : booking.getAssignedStaff()) {
