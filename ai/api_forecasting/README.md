@@ -40,13 +40,17 @@ terpengaruh.**
 ### Lokal
 
 ```bash
-py -3.11 -m venv .venv #install venv versi 3.11 biar kompatibel
-python -m venv .venv && source .venv/bin/activate
+cd ai/api_forecasting
+python -m venv .venv
+# Windows PowerShell: .venv\Scripts\Activate.ps1  |  macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env          # lalu isi API_KEYS dan (opsional) GEMINI_API_KEY
+# Windows PowerShell: Copy-Item .env.example .env  |  macOS/Linux: cp .env.example .env
+# lalu isi API_KEYS dan (opsional) GEMINI_API_KEY di ai/api_forecasting/.env
 uvicorn app.main:app --reload --port 8000
 # buka http://localhost:8000/docs
 ```
+
+> **Dari direktori root monorepo (`glaz.id_prototype`):** Anda juga bisa langsung menjalankan `npm run ai` (otomatis mendeteksi `.venv` di `ai/api_forecasting/` atau root repo) atau `uvicorn --app-dir ai/api_forecasting app.main:app --reload --port 8000`.
 
 ### Docker
 
@@ -80,7 +84,7 @@ API_KEY=kunci-anda ./scripts/contoh_curl.sh
 | `RAG_ENABLED` | `true` | `false` = endpoint `/v1/rag/*` mengembalikan HTTP 503. |
 | `RAG_PROVIDER` | `auto` | Provider generasi RAG: `auto`, `gemini`, `ollama`, atau `none`. |
 | `RAG_VECTOR_BACKEND` | `auto` | Vector DB: `auto`, `chromadb`, `faiss`, atau `numpy`. |
-| `RAG_EMBEDDING_BACKEND` | `auto` | Embedding: `auto`, `gemini`, `sentence_transformers`, `ollama`, atau `hashing`. |
+| `RAG_EMBEDDING_BACKEND` | `auto` | Embedding: `auto` (`gemini` bila `GEMINI_API_KEY` terisi, selain itu `hashing` instan), `gemini`, `sentence_transformers` (lokal `BAAI/bge-m3`), `ollama`, atau `hashing`. |
 | `RAG_EMBEDDING_MODEL` | `gemini-embedding-001` | Model embedding Gemini API. |
 | `RAG_LOCAL_EMBEDDING_MODEL` | `BAAI/bge-m3` | Model embedding lokal (`sentence-transformers`). |
 | `RAG_CHROMA_DIR` | `artifacts/rag_chroma` | Direktori penyimpanan persisten ChromaDB. |
@@ -263,7 +267,7 @@ Diimplementasikan di [app/rag.py](app/rag.py) untuk menjawab pertanyaan bisnis, 
 ## Tes
 
 ```bash
-pytest -q          # 57 tes (48 fungsi uji), ±2 detik, tidak butuh internet atau API key
+pytest -q          # 61 tes (52 fungsi uji), ±2 detik, tidak butuh internet atau API key
 ```
 
 Cakupan: kesetaraan fitur dan prediksi dengan definisi notebook, kontrak response, semua kode penolakan dan
@@ -321,6 +325,7 @@ tests/           Termasuk test_rag.py untuk RAG, prompt terstruktur, dan uji OOD
 
 | Gejala | Penyebab | Solusi |
 |---|---|---|
+| `ModuleNotFoundError: No module named 'app'` | `uvicorn` dijalankan dari root repo tanpa masuk folder layanan | Jalankan `cd ai/api_forecasting` terlebih dahulu, atau jalankan `npm run ai` dari root repo |
 | App gagal start: "Model dilatih dengan scikit-learn 1.6.1, tetapi terpasang ..." | Versi sklearn berbeda | `pip install scikit-learn==1.6.1` |
 | `ModuleNotFoundError: No module named '_loss'` saat memuat model | Sama, sklearn terlalu baru | Sama |
 | `ringkasan.alasan = "llm_nonaktif"` | `GEMINI_API_KEY` kosong atau `LLM_ENABLED=false` | Isi key, restart |
