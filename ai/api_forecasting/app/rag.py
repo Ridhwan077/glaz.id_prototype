@@ -75,10 +75,14 @@ PESAN_PENOLAKAN_SOPAN = (
 
 KATA_KUNCI_USAHA = {
     "glaz", "booking", "bookings", "bengkel", "studio", "workshop", "home service",
-    "coating", "ppf", "wrapping", "two-tone", "window film", "tint", "detailing", "polish",
-    "maintenance", "wash", "servis", "warranty", "repair", "kendaraan", "mobil",
-    "teknisi", "komisi", "upah", "uang jalan", "jarak", "pelanggan", "customer",
-    "paket", "pricelist", "harga", "tarif", "biaya", "pendapatan", "omzet", "revenue",
+    "coating", "ppf", "wrapping", "two-tone", "window film", "tint", "detailing", "polish", "poles", "cuci",
+    "maintenance", "wash", "servis", "warranty", "repair", "kendaraan", "mobil", "garasi", "ukuran",
+    "teknisi", "staf", "staff", "pegawai", "detailer", "pemilik", "owner", "jovanca", "deandre",
+    "absensi", "kehadiran", "hadir", "check-in", "check-out", "jadwal", "bentrok",
+    "open pool", "ambil tugas", "klaim", "pengingat", "reminder", "tautan", "konfirmasi",
+    "komisi", "upah", "uang jalan", "jarak", "pelanggan", "customer",
+    "paket", "kategori", "layanan", "perawatan", "pricelist", "harga", "tarif", "biaya",
+    "pendapatan", "omzet", "revenue", "buku kas", "kas", "pemasukan", "pengeluaran", "transaksi",
     "kpi", "dasbor", "avg_order_value", "final_price", "service_price", "travel_fee",
     "prakiraan", "forecast", "prediksi", "rentang", "keyakinan", "wape", "mae",
     "hgb", "ridge", "roll4", "minggu sepi", "minggu_sepi", "lebaran", "libur",
@@ -358,14 +362,12 @@ def buat_embedder(settings: Settings) -> Embedder:
             return GeminiEmbedder(settings.gemini_api_key, settings.rag_embedding_model)
         except Exception as e:
             log.warning("GeminiEmbedder gagal, mencoba fallback: %s", e)
-            if pilihan == "gemini":
-                return HashingEmbedder()
-    if pilihan in ("auto", "sentence_transformers"):
+            return HashingEmbedder()
+    if pilihan == "sentence_transformers":
         try:
             return SentenceTransformerEmbedder(settings.rag_local_embedding_model)
         except Exception as e:
-            if pilihan == "sentence_transformers":
-                log.warning("SentenceTransformer gagal, fallback ke hashing: %s", e)
+            log.warning("SentenceTransformer gagal, fallback ke hashing: %s", e)
     if pilihan == "ollama":
         return OllamaEmbedder(settings.ollama_base_url, settings.ollama_embedding_model)
     return HashingEmbedder()
@@ -436,15 +438,24 @@ class ChromaVectorStore:
         import chromadb
 
         persist_dir.mkdir(parents=True, exist_ok=True)
+        self._nama_koleksi = "glaz_knowledge_base"
         self._client = chromadb.PersistentClient(path=str(persist_dir))
         self._koleksi = self._client.get_or_create_collection(
-            name="glaz_knowledge_base",
+            name=self._nama_koleksi,
             metadata={"hnsw:space": "cosine"},
         )
 
     def indeks(self, chunks: List[DokumenChunk], embeddings: np.ndarray) -> None:
         if not chunks:
             return
+        try:
+            self._client.delete_collection(self._nama_koleksi)
+        except Exception:
+            pass
+        self._koleksi = self._client.get_or_create_collection(
+            name=self._nama_koleksi,
+            metadata={"hnsw:space": "cosine"},
+        )
         self._koleksi.upsert(
             ids=[c.id for c in chunks],
             documents=[c.teks for c in chunks],
@@ -547,7 +558,12 @@ class LayananRAG:
             log.warning("Embedding gagal saat reindex, fallback ke HashingEmbedder: %s", e)
             self._embedder = HashingEmbedder()
             embs = self._embedder.embed([f"{c.judul}\n{c.teks}" for c in self._chunks])
-        self._store.indeks(self._chunks, embs)
+        try:
+            self._store.indeks(self._chunks, embs)
+        except Exception as e:
+            log.warning("Vector store %s gagal mengindeks, fallback ke NumPy: %s", self._store.nama, e)
+            self._store = NumpyVectorStore()
+            self._store.indeks(self._chunks, embs)
         return len(self._chunks)
 
     def _bangun_prompt(
@@ -618,7 +634,13 @@ class LayananRAG:
 
     def tanya(self, req: PermintaanRAG) -> ResponsRAG:
         top_k = req.top_k or self.s.rag_top_k
-        q_vec = self._embedder.embed([req.pertanyaan])[0]
+        try:
+            q_vec = self._embedder.embed([req.pertanyaan])[0]
+        except Exception as e:
+            log.warning("Embedding pertanyaan gagal (%s), fallback ke HashingEmbedder: %s", self._embedder.nama, e)
+            self._embedder = HashingEmbedder()
+            self.reindex(self._chunks)
+            q_vec = self._embedder.embed([req.pertanyaan])[0]
         hasil_cari = self._store.cari(q_vec, top_k=top_k)
 
         if cek_di_luar_konteks(req.pertanyaan, hasil_cari, memiliki_prakiraan=req.hasil_prakiraan is not None):

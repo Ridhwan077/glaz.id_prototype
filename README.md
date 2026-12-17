@@ -145,10 +145,14 @@ cp .env.example .env   # Windows PowerShell: Copy-Item .env.example .env
 ```bash
 cd ai/api_forecasting
 python -m venv .venv
-# Windows: .venv\Scripts\activate  |  macOS/Linux: source .venv/bin/activate
+# Windows PowerShell: .venv\Scripts\Activate.ps1  |  macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 # Dokumentasi interaktif: http://localhost:8000/docs
+```
+Atau langsung dari direktori root (`glaz.id_prototype`) setelah `.venv` terpasang:
+```bash
+npm run ai
 ```
 
 ### Langkah 4: Jalankan Frontend & Backend Web
@@ -161,6 +165,7 @@ Atau jalankan secara terpisah:
 ```bash
 npm run backend   # Spring Boot di http://localhost:8080
 npm run frontend  # React Vite di http://localhost:5173
+npm run ai        # FastAPI + RAG di http://localhost:8000
 ```
 
 ---

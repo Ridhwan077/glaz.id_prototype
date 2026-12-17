@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .venv/
+artifacts/rag_chroma/
 tests/
 docs/
 .git

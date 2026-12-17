@@ -1,4 +1,5 @@
 import json
+import tempfile
 from copy import deepcopy
 from pathlib import Path
 
@@ -12,7 +13,14 @@ RAIZ = Path(__file__).resolve().parent.parent
 
 
 def settings_uji(**kw) -> Settings:
-    dasar = dict(_env_file=None, api_keys="", gemini_api_key="", llm_enabled=True, cors_origins="")
+    dasar = dict(
+        _env_file=None,
+        api_keys="",
+        gemini_api_key="",
+        llm_enabled=True,
+        cors_origins="",
+        rag_chroma_dir=Path(tempfile.mkdtemp(prefix="glaz_rag_test_")),
+    )
     dasar.update(kw)
     return Settings(**dasar)
 
