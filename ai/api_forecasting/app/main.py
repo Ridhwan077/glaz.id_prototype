@@ -19,7 +19,8 @@ from fastapi.security import APIKeyHeader
 from .config import RAIZ, Settings, get_settings
 from .forecast import MesinPrakiraan, muat_katalog, muat_parameter
 from .predictor import FITUR, HGBPredictor
-from .schemas import PermintaanPrakiraan, ResponsPrakiraan
+from .rag import LayananRAG, RAGGenerator
+from .schemas import PermintaanPrakiraan, PermintaanRAG, ResponsPrakiraan, ResponsRAG
 from .summary import Generator, LayananRingkasan
 
 VERSI_API = "1.0.0"
@@ -45,7 +46,11 @@ def _contoh_request() -> dict:
         return {}
 
 
-def create_app(settings: Optional[Settings] = None, summary_generator: Optional[Generator] = None) -> FastAPI:
+def create_app(
+    settings: Optional[Settings] = None,
+    summary_generator: Optional[Generator] = None,
+    rag_generator: Optional[RAGGenerator] = None,
+) -> FastAPI:
     settings = settings or get_settings()
 
     @asynccontextmanager
@@ -57,9 +62,15 @@ def create_app(settings: Optional[Settings] = None, summary_generator: Optional[
         app.state.parameter = parameter
         app.state.mesin = MesinPrakiraan(parameter, katalog, predictor, settings.timezone)
         app.state.ringkasan = LayananRingkasan(settings, summary_generator)
+        app.state.rag = LayananRAG(settings, generator=rag_generator) if settings.rag_enabled else None
         if not settings.daftar_api_key:
             log.warning("API_KEYS kosong: autentikasi MATI. Jangan dipakai di produksi.")
-        log.info("Siap. Model=%s | LLM aktif=%s", predictor.nama, app.state.ringkasan.aktif)
+        log.info(
+            "Siap. Model=%s | LLM aktif=%s | RAG=%s",
+            predictor.nama,
+            app.state.ringkasan.aktif,
+            None if app.state.rag is None else f"{app.state.rag.backend_vektor} ({app.state.rag.jumlah_dokumen} dok)",
+        )
         yield
 
     app = FastAPI(
@@ -95,10 +106,13 @@ def create_app(settings: Optional[Settings] = None, summary_generator: Optional[
     # ------------------------------------------------------------- endpoint
     @app.get("/health", tags=["sistem"], summary="Cek layanan hidup")
     def health(request: Request):
+        rag = request.app.state.rag
         return {
             "status": "ok",
             "model": request.app.state.predictor.nama,
             "llm_aktif": request.app.state.ringkasan.aktif,
+            "rag_aktif": rag is not None,
+            "rag_dokumen": 0 if rag is None else rag.jumlah_dokumen,
             "versi_api": VERSI_API,
         }
 
@@ -141,6 +155,37 @@ def create_app(settings: Optional[Settings] = None, summary_generator: Optional[
             (time.perf_counter() - mulai) * 1000,
         )
         return out
+
+    @app.post(
+        "/v1/rag/ask",
+        response_model=ResponsRAG,
+        tags=["rag"],
+        summary="Tanya jawab bisnis, KPI, dan konteks prakiraan berbasis RAG",
+        dependencies=[Depends(wajib_key)],
+    )
+    def rag_ask(request: Request, req: PermintaanRAG):
+        rag = request.app.state.rag
+        if rag is None:
+            raise HTTPException(status_code=503, detail="Layanan RAG sedang dinonaktifkan")
+        return rag.tanya(req)
+
+    @app.post(
+        "/v1/rag/reindex",
+        tags=["rag"],
+        summary="Muat ulang dan indeks ulang dokumen proyek untuk RAG",
+        dependencies=[Depends(wajib_key)],
+    )
+    def rag_reindex(request: Request):
+        rag = request.app.state.rag
+        if rag is None:
+            raise HTTPException(status_code=503, detail="Layanan RAG sedang dinonaktifkan")
+        total = rag.reindex()
+        return {
+            "status": "ok",
+            "jumlah_dokumen": total,
+            "backend_vektor": rag.backend_vektor,
+            "backend_embedding": rag.backend_embedding,
+        }
 
     return app
 

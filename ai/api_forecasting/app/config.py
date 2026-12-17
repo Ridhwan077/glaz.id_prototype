@@ -32,6 +32,19 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.2
     summary_cache_size: int = 256
 
+    # RAG (Retrieval-Augmented Generation)
+    rag_enabled: bool = True
+    rag_provider: str = "auto"  # "auto" | "gemini" | "ollama" | "none"
+    rag_vector_backend: str = "auto"  # "auto" | "chromadb" | "faiss" | "numpy"
+    rag_embedding_backend: str = "auto"  # "auto" | "gemini" | "sentence_transformers" | "ollama" | "hashing"
+    rag_embedding_model: str = "gemini-embedding-001"
+    rag_local_embedding_model: str = "BAAI/bge-m3"
+    rag_chroma_dir: Path = RAIZ / "artifacts" / "rag_chroma"
+    rag_top_k: int = 4
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "qwen2.5:7b-instruct"
+    ollama_embedding_model: str = "bge-m3"
+
     @property
     def daftar_api_key(self) -> List[str]:
         return [k.strip() for k in self.api_keys.split(",") if k.strip()]

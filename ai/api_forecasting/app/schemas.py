@@ -144,3 +144,30 @@ class ResponsPrakiraan(HasilPrakiraan):
     """Response API = kontrak DS + ringkasan. Field `ringkasan` null jika query ringkasan=false."""
 
     ringkasan: Optional[RingkasanAPI] = None
+
+
+# ----------------------------------------------------------------- RAG
+class PermintaanRAG(BaseModel):
+    pertanyaan: str = Field(min_length=3, max_length=1000, description="Pertanyaan bisnis, KPI, atau konteks prakiraan")
+    top_k: Optional[int] = Field(default=None, ge=1, le=10, description="Jumlah potongan dokumen yang diambil")
+    hasil_prakiraan: Optional[HasilPrakiraan] = Field(
+        default=None,
+        description="Opsional: lampirkan hasil prakiraan agar jawaban RAG sesuai kondisi minggu target",
+    )
+
+
+class SumberDokumenRAG(BaseModel):
+    id: str
+    sumber: str
+    judul: str
+    skor: float
+    cuplikan: str
+
+
+class ResponsRAG(BaseModel):
+    jawaban: str
+    sumber: Literal["gemini", "ollama", "retrieval_only", "out_of_context"]
+    model_llm: Optional[str] = None
+    backend_vektor: str
+    backend_embedding: str
+    konteks: List[SumberDokumenRAG]
