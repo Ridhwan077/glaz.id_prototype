@@ -37,4 +37,5 @@ def client():
 def klien_dengan(**kw):
     """Buat klien baru dengan pengaturan/generator khusus. Pakai: with klien_dengan(...) as c."""
     generator = kw.pop("summary_generator", None)
-    return TestClient(create_app(settings_uji(**kw), summary_generator=generator))
+    rag_generator = kw.pop("rag_generator", None)
+    return TestClient(create_app(settings_uji(**kw), summary_generator=generator, rag_generator=rag_generator))

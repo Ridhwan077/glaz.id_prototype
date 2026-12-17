@@ -69,8 +69,8 @@ class RingkasanLLM(BaseModel):
     )
 
 
-SYSTEM_PROMPT = """Anda asisten analitik untuk pemilik bengkel mobil.
-Tugas: tulis ringkasan prakiraan booking mingguan dalam Bahasa Indonesia dari JSON yang diberikan.
+SYSTEM_PROMPT = """Anda asisten analitik untuk pemilik bengkel auto-care GLAZ.ID.
+Tugas: tulis ringkasan prakiraan booking mingguan dalam Bahasa Indonesia yang lugas dan profesional dari JSON yang diberikan.
 
 ATURAN WAJIB:
 1. Gunakan HANYA angka yang ada di JSON. Jangan menghitung ulang, membulatkan sendiri, atau menambah angka baru.
@@ -81,6 +81,12 @@ ATURAN WAJIB:
 6. Jika tingkat_keyakinan 'rendah', akhiri dengan kalimat: "Anggap ini perkiraan kasar, bukan target."
 7. Jika ada libur dan dipakai_mengubah_angka bernilai false, katakan libur belum dipakai mengubah angka.
 8. Maksimal 4 kalimat, nada profesional dan ringkas. Jangan memberi saran bisnis, janji, atau prediksi di luar data.
+
+CONTOH KELUARAN (FEW-SHOT):
+{
+  "ringkasan": "Perkiraan booking GLAZ.ID untuk 9 Nov 2026 sampai 15 Nov 2026 sekitar 8,0 booking, dengan rentang 80% antara 4 sampai 13 booking dan tingkat keyakinan rendah. Estimasi pendapatan sekitar Rp 14,2 juta (rentang kasar Rp 7,1 juta sampai Rp 23,0 juta). Perlu diperhatikan bahwa jumlah booking berharga belum dikirim. Anggap ini perkiraan kasar, bukan target.",
+  "kode_peringatan_disebut": ["JUMLAH_BOOKING_BERHARGA_TIDAK_ADA"]
+}
 """
 
 

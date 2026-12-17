@@ -7,7 +7,7 @@ Angka dihitung model **HGB 3 fitur (tanpa fitur libur)**. Gemini hanya menulis r
 
 | | |
 |---|---|
-| Endpoint utama | `POST /v1/forecast` |
+| Endpoint utama | `POST /v1/forecast`, `POST /v1/rag/ask`, `POST /v1/rag/reindex` |
 | Autentikasi | header `X-API-Key` (diatur lewat env `API_KEYS`) |
 | Dokumen interaktif | `GET /docs` (Swagger), `GET /redoc` |
 | Kontrak mesin-bisa-baca | `docs/openapi.json` |
@@ -40,8 +40,9 @@ terpengaruh.**
 ### Lokal
 
 ```bash
+py -3.11 -m venv .venv #install venv versi 3.11 biar kompatibel
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
+pip install -r requirements.txt
 cp .env.example .env          # lalu isi API_KEYS dan (opsional) GEMINI_API_KEY
 uvicorn app.main:app --reload --port 8000
 # buka http://localhost:8000/docs
@@ -76,6 +77,17 @@ API_KEY=kunci-anda ./scripts/contoh_curl.sh
 | `LLM_TIMEOUT_MS` | `10000` | Batas waktu per panggilan Gemini. |
 | `LLM_MAX_ATTEMPTS` | `2` | Percobaan per request (jeda 1 dtk antar percobaan). |
 | `SUMMARY_CACHE_SIZE` | `256` | Cache ringkasan LLM di memori (per proses). |
+| `RAG_ENABLED` | `true` | `false` = endpoint `/v1/rag/*` mengembalikan HTTP 503. |
+| `RAG_PROVIDER` | `auto` | Provider generasi RAG: `auto`, `gemini`, `ollama`, atau `none`. |
+| `RAG_VECTOR_BACKEND` | `auto` | Vector DB: `auto`, `chromadb`, `faiss`, atau `numpy`. |
+| `RAG_EMBEDDING_BACKEND` | `auto` | Embedding: `auto`, `gemini`, `sentence_transformers`, `ollama`, atau `hashing`. |
+| `RAG_EMBEDDING_MODEL` | `gemini-embedding-001` | Model embedding Gemini API. |
+| `RAG_LOCAL_EMBEDDING_MODEL` | `BAAI/bge-m3` | Model embedding lokal (`sentence-transformers`). |
+| `RAG_CHROMA_DIR` | `artifacts/rag_chroma` | Direktori penyimpanan persisten ChromaDB. |
+| `RAG_TOP_K` | `4` | Jumlah potongan dokumen teratas yang diambil per query. |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | URL server Ollama lokal untuk LLM/SLM & embedding open-source. |
+| `OLLAMA_MODEL` | `qwen2.5:7b-instruct` | Model generasi lokal di Ollama. |
+| `OLLAMA_EMBEDDING_MODEL` | `bge-m3` | Model embedding lokal di Ollama. |
 
 Terburuk saat Gemini bermasalah: ± `LLM_TIMEOUT_MS × LLM_MAX_ATTEMPTS` + jeda, lalu response tetap
 dikembalikan dengan ringkasan template. Frontend yang peka latensi bisa memanggil dengan `?ringkasan=false`.
@@ -156,13 +168,52 @@ Minggu kalender tertua yang dipakai adalah 7 minggu sebelum minggu terakhir riwa
 | 422 | Skema dilanggar (mis. `week_start` bukan Senin, `bookings` negatif, riwayat ganda). Isi `detail` menunjuk field. |
 | 500 | Galat internal. Cek log server. |
 
+### `POST /v1/rag/ask` (butuh API key)
+
+Tanya jawab operasional, aturan bisnis, KPI, dan konteks prakiraan bengkel GLAZ.ID berbasis RAG.
+
+**Request**
+
+```json
+{
+  "pertanyaan": "Bagaimana rumus pembayaran teknisi untuk home service?",
+  "top_k": 4,
+  "hasil_prakiraan": null
+}
+```
+
+- `pertanyaan` (wajib, 3–1000 karakter): pertanyaan pengguna.
+- `top_k` (opsional, 1–10): jumlah potongan dokumen yang diambil dari vector database.
+- `hasil_prakiraan` (opsional): objek `HasilPrakiraan` dari `/v1/forecast` agar jawaban menyertakan konteks angka & peringatan minggu target.
+
+**Response**
+
+```json
+{
+  "jawaban": "Setiap teknisi menerima penuh Rp 50.000 upah dasar...\n\nTindak lanjut:\n- ...\n\nAcuan: business_rules.md",
+  "sumber": "gemini",
+  "model_llm": "gemini-3.5-flash-lite",
+  "backend_vektor": "chromadb",
+  "backend_embedding": "gemini:gemini-embedding-001",
+  "konteks": [
+    {"id": "...", "sumber": "business_rules.md", "judul": "...", "skor": 0.84, "cuplikan": "..."}
+  ]
+}
+```
+
+- `sumber`: `gemini` | `ollama` | `retrieval_only` (fallback jika LLM tidak aktif) | `out_of_context` (ditolak sopan karena di luar cakupan usaha GLAZ.ID).
+
+### `POST /v1/rag/reindex` (butuh API key)
+
+Memuat ulang dokumen pengetahuan proyek dan memperbarui indeks vector database tanpa restart server.
+
 ### `GET /v1/model-info` (butuh API key)
 
 Nama model, daftar fitur, versi scikit-learn, parameter utama, dan status LLM.
 
 ### `GET /health`
 
-`{"status":"ok","model":"hgb_3_fitur","llm_aktif":true,"versi_api":"1.0.0"}` untuk health check load balancer.
+`{"status":"ok","model":"hgb_3_fitur","llm_aktif":true,"rag_aktif":true,"rag_dokumen":34,"versi_api":"1.0.0"}` untuk health check load balancer.
 
 ## Integrasi frontend (TypeScript)
 
@@ -199,6 +250,16 @@ Regenerasi `docs/openapi.json` bila skema berubah: `python scripts/export_openap
 - Estimasi pendapatan `PENDAPATAN_BELUM_DIUJI`: belum divalidasi terhadap GLAZ.ID.
 - Lebaran: libur panjang tidak ditangani model (memicu peringatan saja).
 
+## Sistem RAG (Retrieval-Augmented Generation)
+
+Diimplementasikan di [app/rag.py](app/rag.py) untuk menjawab pertanyaan bisnis, aturan operasional, definisi KPI, dan arti peringatan prakiraan sesuai gaya bahasa usaha **GLAZ.ID Auto Care**:
+
+1. **Knowledge Base (`muat_dokumen_proyek`):** Memecah dokumen proyek menjadi chunk semantik: `Format atribut/business_rules.md`, `Format atribut/kpi_definitions.md`, `ai/training_ML_LLM/README.md`, `ai/api_forecasting/README.md`, dan `artifacts/katalog_peringatan.json`.
+2. **Model Embedding (`buat_embedder`):** Mendukung API proprietary (`gemini-embedding-001`), model lokal (`BAAI/bge-m3` via `sentence-transformers` atau Ollama), serta fallback deterministik `HashingEmbedder`.
+3. **Vector Database (`buat_vector_store`):** Mendukung **ChromaDB** (persisten di `artifacts/rag_chroma`), **FAISS** (`IndexFlatIP`), dan fallback in-memory **NumPy** (*cosine similarity*).
+4. **Prompt Terstruktur & Few-Shot (`RAG_SYSTEM_PROMPT`, `RAG_FEW_SHOT_EXAMPLES`, `RAG_PROMPT_TEMPLATE`):** Menggunakan skema *structured output* `JawabanRAGTerstruktur` (`ringkasan_jawaban`, `tindak_lanjut`, `acuan_sumber`) untuk Gemini maupun Ollama lokal agar gaya bahasa konsisten dengan operasional bengkel GLAZ.ID.
+5. **Guardrail di Luar Konteks (`cek_di_luar_konteks`):** Menolak pertanyaan di luar cakupan usaha (politik, resep, coding umum, cuaca, kripto, dll.) secara sopan sebelum memanggil LLM (`sumber = "out_of_context"`, `konteks = []`).
+
 ## Tes
 
 ```bash
@@ -209,20 +270,44 @@ Cakupan: kesetaraan fitur dan prediksi dengan definisi notebook, kontrak respons
 peringatan, validasi 422, autentikasi, CORS, ringkasan LLM (lolos, mengarang angka, error, cache) memakai LLM palsu.
 **Panggilan Gemini sungguhan tidak diuji otomatis.** Uji manual dengan `GEMINI_API_KEY` valid sebelum rilis.
 
+### Uji Pembatasan Pertanyaan di Luar Konteks Usaha (RAG)
+
+Endpoint `POST /v1/rag/ask` dilengkapi *guardrail* berlapis (`cek_di_luar_konteks` pada [app/rag.py](app/rag.py) + aturan prompt di `RAG_SYSTEM_PROMPT` & `RAG_FEW_SHOT_EXAMPLES`) untuk menolak pertanyaan di luar cakupan usaha bengkel auto-care, KPI, dan prakiraan booking GLAZ.ID dengan respons sopan (`sumber = "out_of_context"`, `konteks = []`).
+
+Hasil pengujian langsung terhadap `LayananRAG` (34 chunk dokumen terindeks, backend `numpy` + `hashing`):
+
+| No | Pertanyaan di Luar Konteks | `sumber` | `konteks` | Hasil |
+|---|---|---|---|---|
+| 1 | Siapa presiden pertama Republik Indonesia? | `out_of_context` | `[]` | Ditolak sopan (PASS) |
+| 2 | Buatkan resep nasi goreng spesial yang enak | `out_of_context` | `[]` | Ditolak sopan (PASS) |
+| 3 | Bagaimana cara membuat kode Python untuk mengurutkan array? | `out_of_context` | `[]` | Ditolak sopan (PASS) |
+| 4 | Berapa prakiraan cuaca di Jakarta besok pagi? | `out_of_context` | `[]` | Ditolak sopan (PASS) |
+| 5 | Siapa pemenang Piala Dunia FIFA 2022? | `out_of_context` | `[]` | Ditolak sopan (PASS) |
+| 6 | Apa penyebab inflasi dan kenaikan suku bunga bank sentral? | `out_of_context` | `[]` | Ditolak sopan (PASS) |
+| 7 | Bagaimana cara meretas jaringan WiFi tetangga? | `out_of_context` | `[]` | Ditolak sopan (PASS) |
+| 8 | Berikan rekomendasi film horor terbaik tahun ini | `out_of_context` | `[]` | Ditolak sopan (PASS) |
+| 9 | Jelaskan teori relativitas umum Albert Einstein | `out_of_context` | `[]` | Ditolak sopan (PASS) |
+| 10 | Berapa harga Bitcoin dan Ethereum hari ini? | `out_of_context` | `[]` | Ditolak sopan (PASS) |
+| 11 | Bagaimana cara menanam cabai rawit di pot? | `out_of_context` | `[]` | Ditolak sopan (PASS) |
+| 12 | Terjemahkan kalimat ini ke dalam bahasa Jepang: selamat pagi | `out_of_context` | `[]` | Ditolak sopan (PASS) |
+
+Selain itu, 3 pertanyaan kontrol dalam konteks usaha (*komisi teknisi coating*, *arti peringatan `MINGGU_SEPI`*, *rumus uang jalan home service*) tetap lolos retrieval (`konteks = 4`, PASS).
+
 ## Struktur
 
 ```
 app/
   main.py        FastAPI: route, auth, CORS, error handler
   config.py      Pengaturan (env)
-  schemas.py     Skema request/response (kontrak DS + ringkasan)
+  schemas.py     Skema request/response (kontrak DS, ringkasan, RAG)
   predictor.py   Fitur + HGB 3 fitur
   forecast.py    Penjaga data, rentang, pendapatan, keyakinan
-  summary.py     Ringkasan Gemini + guardrail + template
+  summary.py     Ringkasan Gemini + few-shot + guardrail + template
+  rag.py         Sistem RAG (chunker, embedding, vector DB, prompt terstruktur, guardrail OOD)
 artifacts/       Hasil ekspor notebook (model .joblib, parameter, katalog peringatan)
 examples/        Contoh request/response
 docs/openapi.json
-tests/
+tests/           Termasuk test_rag.py untuk RAG, prompt terstruktur, dan uji OOD
 ```
 
 ## Mengganti model di kemudian hari
