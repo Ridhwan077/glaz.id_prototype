@@ -35,6 +35,7 @@ public class BookingService {
     private final UserRepository userRepository;
     private final AppSettingService appSettingService;
     private final MaintenanceReminderService maintenanceReminderService;
+    private final MaintenanceReminderRepository maintenanceReminderRepository;
 
     @Transactional(readOnly = true)
     public List<BookingDto> getAllBookings(String search, String status, String date, Long staffId) {
@@ -518,13 +519,25 @@ public class BookingService {
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Booking tidak ditemukan dengan ID: " + id));
 
-        // 1. Delete associated cash transactions directly
+        // Hybrid policy: block deletion of completed (DONE) bookings to preserve finance, commissions, reminders & AI forecast
+        if (booking.getStatus() == Booking.BookingStatus.DONE) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Booking yang sudah selesai (DONE) tidak dapat dihapus karena sudah tercatat pada laporan keuangan, komisi teknisi, dan riwayat layanan"
+            );
+        }
+
+        // 1. Detach any maintenance reminder that referenced this booking as a follow-up, and clean up any orphaned reminder
+        maintenanceReminderRepository.clearFollowUpBookingId(id);
+        maintenanceReminderRepository.deleteByBookingId(id);
+
+        // 2. Delete associated cash transactions (safety net for non-DONE records)
         cashTransactionRepository.deleteByBookingId(id);
 
-        // 2. Delete associated staff assignments directly
+        // 3. Delete associated staff assignments directly
         bookingStaffRepository.deleteByBookingId(id);
 
-        // 3. Delete the booking entity
+        // 4. Delete the booking entity
         bookingRepository.delete(booking);
     }
 
