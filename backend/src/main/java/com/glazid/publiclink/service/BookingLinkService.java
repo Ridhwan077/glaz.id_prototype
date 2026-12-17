@@ -13,6 +13,7 @@ import com.glazid.repository.*;
 import com.glazid.service.AppSettingService;
 import com.glazid.service.BookingService;
 import com.glazid.service.ServicePackageService;
+import com.glazid.util.PhoneNormalizer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -192,10 +193,15 @@ public class BookingLinkService {
                     .orElseThrow(() -> new IllegalArgumentException("Paket layanan tidak ditemukan dengan ID: " + request.getPackageId()));
         }
 
+        String normalizedPhone = PhoneNormalizer.normalize(request.getCustomerPhone());
+        if (normalizedPhone == null || normalizedPhone.isEmpty()) {
+            throw new IllegalArgumentException("Nomor telepon/WhatsApp wajib diisi");
+        }
+
         // 1. Save into staging queue `booking_requests` (does NOT touch `bookings`, `customers`, or `vehicles`)
         BookingRequestQueue queued = queueRepository.save(BookingRequestQueue.builder()
                 .customerName(request.getCustomerName().trim())
-                .customerPhone(request.getCustomerPhone().trim())
+                .customerPhone(normalizedPhone)
                 .customerAddress(request.getCustomerAddress())
                 .customerArea(request.getCustomerArea())
                 .vehicleBrand(request.getVehicleBrand().trim())
@@ -270,11 +276,11 @@ public class BookingLinkService {
             throw new IllegalArgumentException("Paket layanan wajib dipilih saat konfirmasi");
         }
 
-        // 1. Upsert Customer by unique phone
-        String normalizedPhone = item.getCustomerPhone().trim();
-        Customer customer = customerRepository.findByPhone(normalizedPhone).orElseGet(() ->
+        // 1. Match existing Customer by normalized phone (key = phone; name may match/differ; do NOT overwrite existing customer address)
+        String normalizedPhone = PhoneNormalizer.normalize(item.getCustomerPhone());
+        Customer customer = customerRepository.findByNormalizedPhone(normalizedPhone).orElseGet(() ->
                 customerRepository.save(Customer.builder()
-                        .name(item.getCustomerName())
+                        .name(item.getCustomerName().trim())
                         .phone(normalizedPhone)
                         .address(item.getCustomerAddress())
                         .area(item.getCustomerArea())
