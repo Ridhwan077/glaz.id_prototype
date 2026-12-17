@@ -5,6 +5,8 @@ Mendukung kombinasi:
 - Vector DB: ChromaDB, FAISS, atau fallback in-memory NumPy cosine similarity.
 - Generation: Gemini API, SLM/LLM lokal via Ollama, atau fallback `retrieval_only`.
 """
+from __future__ import annotations
+
 import hashlib
 import json
 import logging
@@ -202,7 +204,14 @@ def _pecah_katalog(path: Path) -> List[DokumenChunk]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return []
-    items = data if isinstance(data, list) else data.get("peringatan", [])
+    if isinstance(data, list):
+        items = data
+    elif isinstance(data, dict) and isinstance(data.get("peringatan"), list):
+        items = data["peringatan"]
+    elif isinstance(data, dict):
+        items = [{"kode": k, **v} for k, v in data.items() if isinstance(v, dict)]
+    else:
+        items = []
     chunks: List[DokumenChunk] = []
     for item in items:
         kode = item.get("kode", "UNKNOWN")
@@ -220,13 +229,39 @@ def _pecah_katalog(path: Path) -> List[DokumenChunk]:
     return chunks
 
 
+def _pilih_path(*kandidat: Path) -> Path:
+    for p in kandidat:
+        if p.exists():
+            return p
+    return kandidat[0]
+
+
 def muat_dokumen_proyek(settings: Settings) -> List[DokumenChunk]:
     """Muat dokumen aturan bisnis, definisi KPI, README ML, dan katalog peringatan."""
     root_repo = RAIZ.parent.parent
+    rag_docs = settings.artifacts_dir / "rag_docs"
     kandidat_md = [
-        (root_repo / "Format atribut" / "business_rules.md", "business_rules.md"),
-        (root_repo / "Format atribut" / "kpi_definitions.md", "kpi_definitions.md"),
-        (root_repo / "ai" / "training_ML_LLM" / "README.md", "training_ML_LLM/README.md"),
+        (
+            _pilih_path(
+                rag_docs / "business_rules.md",
+                root_repo / "data-science" / "output" / "fullstack" / "business_rules.md",
+            ),
+            "business_rules.md",
+        ),
+        (
+            _pilih_path(
+                rag_docs / "kpi_definitions.md",
+                root_repo / "data-science" / "output" / "fullstack" / "kpi_definitions.md",
+            ),
+            "kpi_definitions.md",
+        ),
+        (
+            _pilih_path(
+                root_repo / "ai" / "training_ML_LLM" / "README.md",
+                rag_docs / "training_ML_LLM_README.md",
+            ),
+            "training_ML_LLM/README.md",
+        ),
         (RAIZ / "README.md", "api_forecasting/README.md"),
     ]
     chunks: List[DokumenChunk] = []

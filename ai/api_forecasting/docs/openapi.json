@@ -167,6 +167,76 @@
           }
         }
       }
+    },
+    "/v1/rag/ask": {
+      "post": {
+        "tags": [
+          "rag"
+        ],
+        "summary": "Tanya jawab bisnis, KPI, dan konteks prakiraan berbasis RAG",
+        "operationId": "rag_ask_v1_rag_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PermintaanRAG"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponsRAG"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      }
+    },
+    "/v1/rag/reindex": {
+      "post": {
+        "tags": [
+          "rag"
+        ],
+        "summary": "Muat ulang dan indeks ulang dokumen proyek untuk RAG",
+        "operationId": "rag_reindex_v1_rag_reindex_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -238,6 +308,148 @@
           "nama"
         ],
         "title": "HariLibur"
+      },
+      "HasilPrakiraan": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "ditolak"
+            ],
+            "title": "Status"
+          },
+          "model_name": {
+            "type": "string",
+            "title": "Model Name"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "target_week_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Target Week Start"
+          },
+          "predicted_bookings": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Predicted Bookings"
+          },
+          "rentang_booking": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rentang"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "avg_order_value_idr": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Order Value Idr"
+          },
+          "estimated_revenue_idr": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Revenue Idr"
+          },
+          "rentang_revenue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RentangRupiah"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "daily_estimate": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Estimate"
+          },
+          "tingkat_keyakinan": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "rendah",
+                  "sedang",
+                  "tinggi"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tingkat Keyakinan"
+          },
+          "catatan_libur": {
+            "$ref": "#/components/schemas/CatatanLibur"
+          },
+          "kualitas_data": {
+            "$ref": "#/components/schemas/KualitasData"
+          },
+          "peringatan": {
+            "items": {
+              "$ref": "#/components/schemas/Peringatan"
+            },
+            "type": "array",
+            "title": "Peringatan"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "model_name",
+          "target_week_start",
+          "catatan_libur",
+          "kualitas_data",
+          "peringatan",
+          "metadata"
+        ],
+        "title": "HasilPrakiraan"
       },
       "KodePeringatan": {
         "type": "string",
@@ -434,6 +646,47 @@
           "weekly_history"
         ],
         "title": "PermintaanPrakiraan"
+      },
+      "PermintaanRAG": {
+        "properties": {
+          "pertanyaan": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Pertanyaan",
+            "description": "Pertanyaan bisnis, KPI, atau konteks prakiraan"
+          },
+          "top_k": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top K",
+            "description": "Jumlah potongan dokumen yang diambil"
+          },
+          "hasil_prakiraan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HasilPrakiraan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Opsional: lampirkan hasil prakiraan agar jawaban RAG sesuai kondisi minggu target"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pertanyaan"
+        ],
+        "title": "PermintaanRAG"
       },
       "Rentang": {
         "properties": {
@@ -634,6 +887,59 @@
         "title": "ResponsPrakiraan",
         "description": "Response API = kontrak DS + ringkasan. Field `ringkasan` null jika query ringkasan=false."
       },
+      "ResponsRAG": {
+        "properties": {
+          "jawaban": {
+            "type": "string",
+            "title": "Jawaban"
+          },
+          "sumber": {
+            "type": "string",
+            "enum": [
+              "gemini",
+              "ollama",
+              "retrieval_only",
+              "out_of_context"
+            ],
+            "title": "Sumber"
+          },
+          "model_llm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Llm"
+          },
+          "backend_vektor": {
+            "type": "string",
+            "title": "Backend Vektor"
+          },
+          "backend_embedding": {
+            "type": "string",
+            "title": "Backend Embedding"
+          },
+          "konteks": {
+            "items": {
+              "$ref": "#/components/schemas/SumberDokumenRAG"
+            },
+            "type": "array",
+            "title": "Konteks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "jawaban",
+          "sumber",
+          "backend_vektor",
+          "backend_embedding",
+          "konteks"
+        ],
+        "title": "ResponsRAG"
+      },
       "RingkasanAPI": {
         "properties": {
           "teks": {
@@ -683,6 +989,39 @@
           "alasan"
         ],
         "title": "RingkasanAPI"
+      },
+      "SumberDokumenRAG": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "sumber": {
+            "type": "string",
+            "title": "Sumber"
+          },
+          "judul": {
+            "type": "string",
+            "title": "Judul"
+          },
+          "skor": {
+            "type": "number",
+            "title": "Skor"
+          },
+          "cuplikan": {
+            "type": "string",
+            "title": "Cuplikan"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sumber",
+          "judul",
+          "skor",
+          "cuplikan"
+        ],
+        "title": "SumberDokumenRAG"
       },
       "ValidationError": {
         "properties": {

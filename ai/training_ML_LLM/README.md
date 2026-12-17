@@ -48,7 +48,26 @@ Penggunaan seluruh sumber data dalam proyek ini mengikuti ketentuan berikut:
 
 # Prakiraan Booking Mingguan Bengkel
 
-Memprediksi jumlah booking minggu depan. Model dilatih pada data proxy bengkel Cincinnati (split `train`, 1.540 baris) dan divalidasi pada data GLAZ.ID. Notebook: `Training_ML_Rapih.ipynb`.
+Memprediksi jumlah booking minggu depan untuk bengkel auto detailing **GLAZ.ID Auto Care** (studio & *home service*). Model dilatih pada data proxy 8 bengkel kecil Cincinnati (split `train`, 1.540 baris) dan divalidasi pada data riil GLAZ.ID (`glaz_weekly_validation.csv`, 46 baris). Notebook: `Training_ML_LLM.ipynb`.
+
+## Permasalahan, Pengguna Sasaran, & Penanganan Sebelumnya
+
+- **Permasalahan:** Permintaan booking mingguan GLAZ.ID berfluktuasi (rata-rata 8,85 booking/minggu, SD 2,86), didominasi *home service* (78,7%) dan akhir pekan (38,9%) dengan kapasitas terbatas 3 teknisi. Tanpa proyeksi permintaan mingguan, penjadwalan tenaga kerja dan proyeksi arus kas sulit direncanakan sejak awal minggu.
+- **Pengguna sasaran:** Pemilik GLAZ.ID (**Mas Jovanca & Mas Deandre**) yang menggunakan angka prakiraan jumlah booking, rentang 80%, dan estimasi pendapatan pada tab **Keuangan → Prakiraan** di aplikasi web.
+- **Penanganan sebelumnya:** Pemilik memperkirakan ramai-sepinya minggu mendatang secara manual dari tumpukan chat WhatsApp, blok Google Calendar, dan ingatan pribadi, tanpa agregasi mingguan terstruktur maupun estimasi rentang risiko.
+
+## Artefak Model (Google Drive)
+
+Artefak model hasil pelatihan (`model_hgb_3_fitur.joblib`, model pembanding HGB 5 fitur & Ridge 3/5 fitur, skema kontrak JSON, katalog peringatan, dan parameter prakiraan) tersedia di folder Google Drive tim (akses *Viewer* untuk `capstone@student.devacademy.id`):
+
+- **Folder Google Drive Model ML:** https://drive.google.com/drive/folders/1p_d77mbx15-5-nty5BgzslqqDmXqyToW?usp=drive_link
+
+## Tahapan Preprocessing Data
+
+1. **Agregasi & Pembersihan Riwayat Mingguan:** Seluruh transaksi berstatus `DONE` dikelompokkan per minggu kalender **Senin–Minggu** (`week_start` wajib hari Senin) dan minggu tanpa order diisi `0` agar tidak ada celah waktu.
+2. **Pembentukan Fitur Bebas Skala (`log1p`):** Dari jendela 8 minggu terakhir, dihitung rata-rata 4 minggu (`roll4`) dan 8 minggu (`roll8`), lalu dibentuk 3 fitur produksi (`ratio_last_week = log1p(last_week) - log1p(roll4)`, `ratio_trend_4v8 = log1p(roll4) - log1p(roll8)`, dan `maintenance_share_4w = sum(maintenance 4w) / sum(bookings 4w)`). Target yang diprediksi adalah `target_log_ratio = log1p(target_bookings) - log1p(roll4)` sehingga model yang dilatih pada bengkel proxy dapat ditransfer ke skala GLAZ.ID.
+3. **Pelepasan Fitur Hari Libur AS:** Fitur `holiday_this_week` dan `holiday_next_week` dilepas dari fitur produksi karena hari libur menurunkan volume bengkel armada pemerintah AS (`0,874×`), tetapi sedikit menaikkan volume ritel GLAZ.ID (`1,084×`). Pada layanan FastAPI, hari libur tetap dicatat di `catatan_libur` tanpa mengubah angka prediksi.
+4. **Standardisasi Fitur:** Khusus kandidat linear (`ridge_3_fitur`, `ridge_5_fitur`), diterapkan `StandardScaler` di dalam `sklearn.pipeline.Pipeline` sebelum `Ridge(alpha=30)` agar penalti L2 setara antar fitur.
 
 ## Konfigurasi yang dibandingkan
 
@@ -112,4 +131,49 @@ Model ini dipilih bersama pertimbangan tim DS, dengan prioritas **kinerja pada d
 
 ## Status implementasi
 
-Fungsi `prakiraan_minggu_depan` di notebook **belum memakai `hgb_3_fitur`**. Saat ini `PREDIKTOR = None`, sehingga prediksi dihitung dari rata-rata booking 8 minggu terakhir.
+- Di dalam notebook latihan (`Training_ML_LLM.ipynb`, section 13), demonstrasi fungsi `prakiraan_minggu_depan` menampilkan mode baseline cadangan (`PREDIKTOR = None`, rata-rata 4 minggu) sebagai contoh aturan pengaman.
+- Pada layanan produksi REST API (`ai/api_forecasting/app/predictor.py`), sistem **memuat dan melayani model terpilih `model_hgb_3_fitur.joblib`** (`scikit-learn==1.6.1`) melalui endpoint `POST /v1/forecast` lengkap dengan ringkasan naratif Gemini API ber-guardrail dan fallback template.
+
+## Eksperimen Tambahan (Side Quest SQ1–SQ4)
+
+Seluruh eksperimen Side Quest dijalankan di bagian bawah `Training_ML_LLM.ipynb` (setelah `# BATAS SIDEQUEST`) dengan aturan anti-kebocoran waktu yang sama (tuning hanya melihat CV `train`; data uji GLAZ.ID hanya dievaluasi sekali setelah parameter dikunci).
+
+### SQ1. Pemeriksaan & Penanganan Ketimpangan Data
+
+- **Ukuran split:** `train` 1.540 baris, `test` 406 baris, `test_toko_baru` 58 baris (1 toko × 58 minggu).
+- **Ketimpangan skala antar bengkel (`train`):** rasio **11,8×** antara bengkel terbesar (`LIGHT CAR SHOP`, rata-rata 73,88 booking/minggu) dan terkecil (`DISTRICT RELIEF`, rata-rata 6,25 booking/minggu).
+- **Minggu tanpa booking:** `DISTRICT RELIEF` memiliki **14,0%** minggu bernilai 0, sedangkan bengkel lainnya 0–1,4%.
+- **Keseimbangan label kelas tambahan ("minggu sepi", `target < 0,8 × roll4`):** `29,9%` sepi (`461/1.540`) vs `70,1%` normal pada `train` (*mild imbalance*).
+- **Penanganan:** (1) Transformasi target `log1p`-rasio terhadap `roll4` menyetarakan skala antar bengkel, (2) CV dan evaluasi held-out dipisah tanpa `LIGHT CAR SHOP` agar bengkel raksasa tidak mendominasi metrik, (3) pemakaian WAPE/MAE aman terhadap minggu nol, dan (4) `class_weight="balanced"` + pemilihan ambang probabilitas pada klasifikasi SQ3.
+
+### SQ2. Penyetelan Hyperparameter (Expanding-Window Time-Series CV)
+
+Untuk data panel time-series mingguan, augmentasi sintetis klasik (SMOTE/shuffle/jitter) dihindari karena merusak urutan kronologis dan menimbulkan kebocoran waktu lintas toko. Sebagai gantinya, dilakukan grid search via 5-fold expanding-window CV pada bengkel kecil: Ridge `alpha ∈ {1, 3, 10, 30, 100, 300}` dan 18 kombinasi HGB (`lr ∈ {0.03, 0.05, 0.1}`, `max_iter ∈ {100, 150, 300}`, `min_samples_leaf ∈ {20, 40}`).
+
+| Model | CV WAPE Awal | CV WAPE Terbaik | Konfigurasi Terbaik CV | Δ WAPE (`test` tanpa Light Car) | Δ WAPE (`test_toko_baru`) |
+|---|---|---|---|---|---|
+| `ridge_3_fitur` | 0,3567 | 0,3566 | `alpha=100` | −0,0001 (0,3369 → 0,3368) | +0,0006 (0,3877 → 0,3883) |
+| `ridge_5_fitur` | 0,3461 | 0,3461 | `alpha=30` | ±0,0000 (0,3339 → 0,3339) | ±0,0000 (0,3869 → 0,3869) |
+| `hgb_3_fitur` | 0,3671 | 0,3609 | `lr=0.03, iter=100, leaf=20` | −0,0044 (0,3432 → 0,3388) | +0,0037 (0,3682 → 0,3719) |
+
+Karena perbaikan CV terbesar pada `hgb_3_fitur` (−0,0062) tidak konsisten pada data uji toko baru (`0,3682 → 0,3719`), konfigurasi awal dipertahankan dan data GLAZ.ID tidak disentuh selama proses tuning.
+
+### SQ3. Model Tambahan Klasifikasi 2 Kelas ("Minggu Sepi")
+
+Untuk melengkapi prakiraan angka booking tanpa mengarang data baru, dilatih model klasifikasi 2 kelas (`sepi` bila `target_bookings < 0,8 × roll4_bookings` vs `normal`) memakai `LogisticRegression` pada 3 fitur produksi yang sama. Berdasarkan F1 CV tertinggi, dipilih `class_weight="balanced"` dan ambang probabilitas `0,4` (**F1 CV = 0,503**), diekspor sebagai `model_sepi.joblib` dan `model_sepi.meta.json`:
+
+| Set Uji | F1 | Precision | Recall |
+|---|---|---|---|
+| `test` tanpa `LIGHT CAR SHOP` (348 baris) | 0,487 | 0,326 | 0,964 |
+| `test_toko_baru` (58 baris) | 0,545 | 0,375 | 1,000 |
+| `glaz_validation` (46 baris, laporan sekali) | 0,436 | 0,279 | 1,000 |
+
+Karakter *recall* sangat tinggi dengan *precision* moderat menjadikannya lapisan peringatan dini konservatif (*badge* potensi minggu sepi), sementara angka prakiraan utama tetap dihitung oleh `hgb_3_fitur`.
+
+### SQ4. Rekap Evaluasi Data Uji Terpisah (Held-Out)
+
+| Set Uji | `naive_roll4` (WAPE / MAE) | `ridge_3_fitur` (WAPE) | `ridge_5_fitur` (WAPE) | `hgb_3_fitur` (WAPE) | `hgb_5_fitur` (WAPE) | `model_sepi` (F1) |
+|---|---|---|---|---|---|---|
+| `test` tanpa `LIGHT CAR SHOP` | 0,3387 / 3,316 | 0,3369 | 0,3339 | 0,3432 | 0,3426 | 0,487 |
+| `test_toko_baru` | 0,4110 / 3,444 | 0,3877 | 0,3869 | **0,3682** | 0,3743 | 0,545 |
+| `glaz_validation` (GLAZ.ID) | 0,2727 / 2,478 | 0,2648 | 0,2701 | **0,2610** | 0,2763 | 0,436 |

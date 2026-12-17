@@ -5,7 +5,7 @@
 --   - customers: PRIMARY KEY on `id`, UNIQUE on `phone`, `notes` kept, NO `source`
 --   - bookings: separated `service_price`, `distance_km`, `travel_fee`, `total_price`, `service_area`, `completed_at`
 --   - booking_staff: frozen per-technician payout snapshot columns
---   - 4 new tables: app_settings, maintenance_reminders, staff_attendance, forecast_logs
+--   - 6 new V2 tables: app_settings, maintenance_reminders, staff_attendance, forecast_logs, booking_links, booking_requests
 -- ============================================================================
 
 SET NAMES utf8mb4;

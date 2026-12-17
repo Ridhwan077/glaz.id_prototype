@@ -9,6 +9,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY artifacts ./artifacts
 COPY examples ./examples
+COPY README.md ./README.md
 
 RUN useradd --create-home appuser && chown -R appuser /srv
 USER appuser
