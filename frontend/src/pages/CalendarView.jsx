@@ -394,7 +394,7 @@ export default function CalendarView() {
         <Modal
           isOpen={detailModalOpen}
           onClose={() => setDetailModalOpen(false)}
-          title={`Jadwal Booking #${selectedBooking.id}`}
+          title="Jadwal Booking"
           subtitle={`${selectedBooking.customerName} • ${selectedBooking.vehicleBrand} ${selectedBooking.vehicleModel}`}
           maxWidth="max-w-md"
         >
@@ -453,7 +453,7 @@ export default function CalendarView() {
         <Modal
           isOpen={rescheduleModalOpen}
           onClose={() => setRescheduleModalOpen(false)}
-          title={`Pindahkan Jadwal #${selectedBooking.id}`}
+          title="Pindahkan Jadwal"
           subtitle={`${selectedBooking.customerName} (${selectedBooking.vehicleBrand} ${selectedBooking.vehicleModel})`}
           maxWidth="max-w-md"
         >

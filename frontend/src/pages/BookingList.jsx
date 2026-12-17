@@ -169,7 +169,11 @@ export default function BookingList() {
       setDeleteModalOpen(false);
       fetchBookings();
     } catch (err) {
-      showToast(err.response?.data?.message || 'Gagal menghapus booking', 'error');
+      showToast(
+        err.response?.data?.message ||
+          'Booking berstatus "Selesai" tidak dapat dihapus. Hanya booking yang belum selesai yang bisa dihapus.',
+        'error'
+      );
     } finally {
       setActionLoading(false);
     }
@@ -179,13 +183,26 @@ export default function BookingList() {
     if (selectedIds.length === 0) return;
     setActionLoading(true);
     try {
-      await Promise.all(selectedIds.map((id) => bookingAPI.delete(id)));
-      showToast(`${selectedIds.length} booking berhasil dihapus`, 'success');
+      const results = await Promise.allSettled(selectedIds.map((id) => bookingAPI.delete(id)));
+      const ok = results.filter((r) => r.status === 'fulfilled').length;
+      const fail = results.length - ok;
+
+      if (fail === 0) {
+        showToast(`${ok} booking berhasil dihapus.`, 'success');
+      } else if (ok === 0) {
+        showToast('Tidak ada yang dihapus — booking berstatus "Selesai" tidak dapat dihapus.', 'error');
+      } else {
+        showToast(
+          `${ok} booking berhasil dihapus. ${fail} booking berstatus "Selesai" tidak dapat dihapus.`,
+          'warning'
+        );
+      }
+
       setSelectedIds([]);
       setBulkDeleteOpen(false);
       fetchBookings();
     } catch {
-      showToast('Sebagian booking gagal dihapus', 'error');
+      showToast('Gagal menghapus booking terpilih', 'error');
       fetchBookings();
     } finally {
       setActionLoading(false);
@@ -227,7 +244,6 @@ export default function BookingList() {
   };
 
   const bookingColumns = [
-    { header: 'No. Booking', key: 'id' },
     { header: 'Tanggal', value: (r) => tanggal(r.bookingDate) },
     { header: 'Jam Mulai', value: (r) => jam(r.startTime) },
     { header: 'Nama Pelanggan', key: 'customerName' },
@@ -445,7 +461,7 @@ export default function BookingList() {
                     title="Pilih semua di halaman ini"
                   />
                 </th>
-                <th className="py-3 px-4">ID & Tanggal</th>
+                <th className="py-3 px-4">Tanggal &amp; Jam</th>
                 <th className="py-3 px-4">Pelanggan</th>
                 <th className="py-3 px-4">Kendaraan</th>
                 <th className="py-3 px-4">Layanan & Garansi</th>
@@ -479,13 +495,13 @@ export default function BookingList() {
                         />
                       </td>
 
-                      {/* ID & Tanggal */}
+                      {/* Tanggal & Jam */}
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="font-mono text-text-primary font-bold">
-                          #{b.id}
+                        <div className="font-heading font-semibold text-text-primary">
+                          {b.bookingDate}
                         </div>
                         <div className="text-[11px] text-text-secondary mt-0.5">
-                          {b.bookingDate} • {timeStart}
+                          Pukul {timeStart} WIB
                         </div>
                       </td>
 
@@ -693,7 +709,7 @@ export default function BookingList() {
         <Modal
           isOpen={detailModalOpen}
           onClose={() => setDetailModalOpen(false)}
-          title={`Detail Booking #${selectedBooking.id}`}
+          title="Detail Booking"
           subtitle={`${selectedBooking.customerName} • ${selectedBooking.vehicleBrand} ${selectedBooking.vehicleModel}`}
           maxWidth="max-w-lg"
         >
@@ -790,7 +806,7 @@ export default function BookingList() {
         <Modal
           isOpen={rescheduleModalOpen}
           onClose={() => setRescheduleModalOpen(false)}
-          title={`Atur Ulang Jadwal (Reschedule) #${selectedBooking.id}`}
+          title="Atur Ulang Jadwal (Reschedule)"
           subtitle={`Unit: ${selectedBooking.vehicleBrand} ${selectedBooking.vehicleModel} (${selectedBooking.customerName})`}
           maxWidth="max-w-md"
         >
@@ -859,7 +875,7 @@ export default function BookingList() {
         onClose={() => setDeleteModalOpen(false)}
         onConfirm={handleDeleteBooking}
         title="Hapus Data Booking"
-        message={`Apakah Anda yakin ingin menghapus Booking #${selectedBooking?.id} (${selectedBooking?.customerName})? Tindakan ini tidak dapat dibatalkan.`}
+        message={`Hapus booking atas nama ${selectedBooking?.customerName || 'pelanggan ini'}? Booking berstatus "Selesai" tidak dapat dihapus.`}
         confirmText="Hapus Booking"
         variant="danger"
         loading={actionLoading}
@@ -870,7 +886,7 @@ export default function BookingList() {
         onClose={() => setBulkDeleteOpen(false)}
         onConfirm={handleBulkDelete}
         title="Hapus Booking Terpilih"
-        message={`Hapus ${selectedIds.length} booking yang dipilih? Tindakan ini tidak dapat dibatalkan.`}
+        message={`Hapus ${selectedIds.length} booking yang dipilih? Booking berstatus "Selesai" tidak dapat dihapus (data keuangan & pengingat ikut terdampak).`}
         confirmText="Hapus Terpilih"
         variant="danger"
         loading={actionLoading}

@@ -1050,7 +1050,7 @@ export default function BookingForm() {
               </div>
               {conflictInfo.map((c, i) => (
                 <p key={`${c.bookingId}-${i}`} className="leading-relaxed">
-                  <strong>{c.staffName}</strong> sudah menangani Booking #{c.bookingId} pukul{' '}
+                  <strong>{c.staffName}</strong> sudah menangani booking lain pukul{' '}
                   {c.bookingStart} WIB ({c.customerName}) pada tanggal ini.
                 </p>
               ))}

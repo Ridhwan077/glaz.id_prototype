@@ -240,7 +240,7 @@ export default function StaffTasks() {
         onClose={() => setConfirmDoneTask(null)}
         onConfirm={() => executeStatusUpdate(confirmDoneTask.id, 'DONE')}
         title="Konfirmasi Pekerjaan Selesai"
-        message={`Tandai pengerjaan ${confirmDoneTask?.vehicleBrand || 'unit'} ${confirmDoneTask?.vehicleModel || ''} (#${confirmDoneTask?.id}) sebagai SELESAI?`}
+        message={`Tandai pengerjaan ${confirmDoneTask?.vehicleBrand || 'unit'} ${confirmDoneTask?.vehicleModel || ''} sebagai SELESAI?`}
         confirmText="Ya, Tandai Selesai"
         variant="primary"
         loading={Boolean(confirmDoneTask && updatingId === confirmDoneTask.id)}
