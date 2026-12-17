@@ -282,7 +282,15 @@ export default function Dashboard() {
           </h1>
           <div className="flex items-center gap-2 mt-1.5 text-xs font-label text-text-secondary">
             <CalendarIcon className="w-3.5 h-3.5 opacity-70" />
-            <span>{currentDateFormatted || 'Sabtu, 24 Oktober 2026'}</span>
+            <span>
+              {currentDateFormatted ||
+                new Date().toLocaleDateString('id-ID', {
+                  weekday: 'long',
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                })}
+            </span>
           </div>
         </div>
 
@@ -331,13 +339,13 @@ export default function Dashboard() {
           </div>
           <div className="my-3">
             <span className="text-3xl font-heading font-bold text-text-primary">
-              {summary?.todayBookingsTotal ?? 8}
+              {summary?.todayBookingsTotal ?? 0}
             </span>
           </div>
           <div className="text-xs text-text-muted">
-            <span>{summary?.todayBookingsStudio ?? 6} Studio</span>
+            <span>{summary?.todayBookingsStudio ?? 0} Studio</span>
             <span className="mx-1.5">•</span>
-            <span>{summary?.todayBookingsHomeService ?? 2} Home Service</span>
+            <span>{summary?.todayBookingsHomeService ?? 0} Home Service</span>
           </div>
         </div>
 
@@ -351,7 +359,7 @@ export default function Dashboard() {
           </div>
           <div className="my-3">
             <span className="text-3xl font-heading font-bold text-text-primary">
-              {summary?.inProgressCount ?? 4}
+              {summary?.inProgressCount ?? 0}
             </span>
           </div>
           <div className="text-xs text-text-muted">
@@ -369,7 +377,7 @@ export default function Dashboard() {
           </div>
           <div className="my-3">
             <span className="text-3xl font-heading font-bold text-text-primary">
-              {summary?.doneTodayCount ?? 5}
+              {summary?.doneTodayCount ?? 0}
             </span>
           </div>
           <div className="text-xs text-text-muted">
@@ -387,16 +395,16 @@ export default function Dashboard() {
           </div>
           <div className="my-3 flex items-center gap-3">
             <span className="text-3xl font-heading font-bold text-text-primary">
-              {summary?.followUpCount ?? 2}
+              {summary?.followUpCount ?? 0}
             </span>
             <span className="px-2 py-0.5 rounded text-[11px] font-label font-medium bg-warning/24 text-warning border border-warning/45">
               Perhatian
             </span>
           </div>
           <div className="text-xs text-text-muted">
-            <span>{summary?.unassignedStaffCount ?? 1} Belum ada staf</span>
+            <span>{summary?.unassignedStaffCount ?? 0} Belum ada staf</span>
             <span className="mx-1.5">•</span>
-            <span>{summary?.rescheduledCount ?? 1} Reschedule</span>
+            <span>{summary?.rescheduledCount ?? 0} Reschedule</span>
           </div>
         </div>
       </div>
