@@ -7,6 +7,7 @@ import com.glazid.entity.Customer;
 import com.glazid.entity.Vehicle;
 import com.glazid.repository.CustomerRepository;
 import com.glazid.repository.VehicleRepository;
+import com.glazid.util.PhoneNormalizer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,7 +26,9 @@ public class CustomerService {
     public List<CustomerDto> getAllCustomers(String search) {
         List<Customer> customers;
         if (search != null && !search.trim().isEmpty()) {
-            customers = customerRepository.findByNameContainingIgnoreCaseOrPhoneContaining(search.trim(), search.trim());
+            String trimmed = search.trim();
+            String phoneTerm = PhoneNormalizer.normalizeSearchTerm(trimmed);
+            customers = customerRepository.findByNameContainingIgnoreCaseOrPhoneContaining(trimmed, phoneTerm);
         } else {
             customers = customerRepository.findAll();
         }
@@ -62,13 +65,19 @@ public class CustomerService {
 
     @Transactional
     public CustomerDto createCustomer(CustomerRequest request) {
-        String normalizedPhone = request.getPhone().trim();
-        if (customerRepository.existsByPhone(normalizedPhone)) {
-            throw new IllegalArgumentException("Nomor telepon/WhatsApp sudah terdaftar: " + normalizedPhone);
+        String normalizedPhone = PhoneNormalizer.normalize(request.getPhone());
+        if (normalizedPhone == null || normalizedPhone.isEmpty()) {
+            throw new IllegalArgumentException("Nomor telepon/WhatsApp wajib diisi");
+        }
+
+        // Anti-duplicate: match by normalized phone; if already exists, reuse existing customer without overwriting address
+        Customer existing = customerRepository.findByNormalizedPhone(normalizedPhone).orElse(null);
+        if (existing != null) {
+            return toDtoShallow(existing);
         }
 
         Customer customer = Customer.builder()
-                .name(request.getName())
+                .name(request.getName().trim())
                 .phone(normalizedPhone)
                 .address(request.getAddress())
                 .area(request.getArea())
@@ -84,14 +93,17 @@ public class CustomerService {
         Customer customer = customerRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Pelanggan tidak ditemukan dengan ID: " + id));
 
-        String normalizedPhone = request.getPhone().trim();
-        customerRepository.findByPhone(normalizedPhone).ifPresent(existing -> {
+        String normalizedPhone = PhoneNormalizer.normalize(request.getPhone());
+        if (normalizedPhone == null || normalizedPhone.isEmpty()) {
+            throw new IllegalArgumentException("Nomor telepon/WhatsApp wajib diisi");
+        }
+        customerRepository.findByNormalizedPhone(normalizedPhone).ifPresent(existing -> {
             if (!existing.getId().equals(id)) {
                 throw new IllegalArgumentException("Nomor telepon/WhatsApp sudah digunakan pelanggan lain: " + normalizedPhone);
             }
         });
 
-        customer.setName(request.getName());
+        customer.setName(request.getName().trim());
         customer.setPhone(normalizedPhone);
         customer.setAddress(request.getAddress());
         customer.setArea(request.getArea());
