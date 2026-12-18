@@ -12,8 +12,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 
 /**
@@ -28,6 +30,7 @@ public class FinanceAiContextService {
             "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"
     };
     private static final int MAX_MONTHS_IN_TREND = 12;
+    private static final int MAX_WEEKS_IN_TREND = 12;
     private static final int MAX_RECENT_TRANSACTIONS = 12;
 
     private final FinanceService financeService;
@@ -60,9 +63,17 @@ public class FinanceAiContextService {
         LocalDate maxDate = null;
 
         Map<YearMonth, double[]> monthlyBuckets = new TreeMap<>();
+        Map<LocalDate, double[]> weeklyBuckets = new TreeMap<>(); // [0]=in, [1]=out, [2]=countIn, [3]=countOut
         Map<String, Double> activeExpenseByCategory = new LinkedHashMap<>();
         Map<String, Double> overallExpenseByCategory = new LinkedHashMap<>();
         List<Map<String, Object>> recentTxs = new ArrayList<>();
+
+        LocalDate start7Days = today.minusDays(6);
+        LocalDate start14Days = today.minusDays(13);
+        LocalDate start30Days = today.minusDays(29);
+        double[] last7 = new double[4];  // [0]=in, [1]=out, [2]=countIn, [3]=countOut
+        double[] last14 = new double[4];
+        double[] last30 = new double[4];
 
         for (CashTransaction tx : allTxs) {
             LocalDate d = tx.getTransactionDate();
@@ -76,6 +87,24 @@ public class FinanceAiContextService {
                 double[] bucket = monthlyBuckets.computeIfAbsent(txYm, k -> new double[2]);
                 if (isCashIn) bucket[0] += amount;
                 else bucket[1] += amount;
+
+                // Weekly bucket (Monday - Sunday)
+                LocalDate weekStart = d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+                double[] wBucket = weeklyBuckets.computeIfAbsent(weekStart, k -> new double[4]);
+                if (isCashIn) {
+                    wBucket[0] += amount;
+                    wBucket[2] += 1;
+                } else {
+                    wBucket[1] += amount;
+                    wBucket[3] += 1;
+                }
+
+                // Rolling recent ranges (7 / 14 / 30 days up to today)
+                if (!d.isAfter(today)) {
+                    if (!d.isBefore(start7Days)) addToRangeBucket(last7, isCashIn, amount);
+                    if (!d.isBefore(start14Days)) addToRangeBucket(last14, isCashIn, amount);
+                    if (!d.isBefore(start30Days)) addToRangeBucket(last30, isCashIn, amount);
+                }
             }
 
             if (isCashIn) {
@@ -103,6 +132,11 @@ public class FinanceAiContextService {
         }
 
         List<Map<String, Object>> monthlyTrend = buildTrendList(monthlyBuckets);
+        List<Map<String, Object>> weeklyTrend = buildWeeklyTrendList(weeklyBuckets);
+        Map<String, Object> rollingRanges = new LinkedHashMap<>();
+        rollingRanges.put("7_hari_terakhir", buildRangeSummary(start7Days, today, last7));
+        rollingRanges.put("14_hari_terakhir_2_minggu", buildRangeSummary(start14Days, today, last14));
+        rollingRanges.put("30_hari_terakhir", buildRangeSummary(start30Days, today, last30));
         List<Map<String, Object>> topServicesOverall = buildOverallServiceSummary();
         Map<String, Object> reminderPipeline = buildReminderPipeline(today);
 
@@ -131,6 +165,7 @@ public class FinanceAiContextService {
         periodeAktif.put("tahun", year);
         periodeAktif.put("bulan", month);
         periodeAktif.put("label", periodLabel);
+        periodeAktif.put("tanggal_hari_ini", today.toString());
         root.put("periode_aktif", periodeAktif);
 
         Map<String, Object> monthSummary = new LinkedHashMap<>();
@@ -157,10 +192,57 @@ public class FinanceAiContextService {
         overall.put("pengeluaran_kategori_keseluruhan", toSortedCategoryList(overallExpenseByCategory));
         root.put("keseluruhan_rekam_kas", overall);
 
+        root.put("ringkasan_rentang_terakhir", rollingRanges);
+        root.put("tren_mingguan_tercatat", weeklyTrend);
         root.put("tren_bulanan_tercatat", monthlyTrend);
         root.put("transaksi_terbaru", recentTxs);
         root.put("pipeline_maintenance", reminderPipeline);
         return root;
+    }
+
+    private void addToRangeBucket(double[] bucket, boolean isCashIn, double amount) {
+        if (isCashIn) {
+            bucket[0] += amount;
+            bucket[2] += 1;
+        } else {
+            bucket[1] += amount;
+            bucket[3] += 1;
+        }
+    }
+
+    private Map<String, Object> buildRangeSummary(LocalDate start, LocalDate end, double[] bucket) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("tanggal_mulai", start.toString());
+        row.put("tanggal_selesai", end.toString());
+        row.put("pemasukan_idr", Math.round(bucket[0]));
+        row.put("pengeluaran_idr", Math.round(bucket[1]));
+        row.put("net_idr", Math.round(bucket[0] - bucket[1]));
+        row.put("jumlah_transaksi_masuk", Math.round(bucket[2]));
+        row.put("jumlah_transaksi_keluar", Math.round(bucket[3]));
+        return row;
+    }
+
+    private List<Map<String, Object>> buildWeeklyTrendList(Map<LocalDate, double[]> buckets) {
+        List<Map.Entry<LocalDate, double[]>> entries = new ArrayList<>(buckets.entrySet());
+        if (entries.size() > MAX_WEEKS_IN_TREND) {
+            entries = entries.subList(entries.size() - MAX_WEEKS_IN_TREND, entries.size());
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map.Entry<LocalDate, double[]> entry : entries) {
+            LocalDate weekStart = entry.getKey();
+            LocalDate weekEnd = weekStart.plusDays(6);
+            double[] val = entry.getValue();
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("minggu_mulai", weekStart.toString());
+            row.put("minggu_selesai", weekEnd.toString());
+            row.put("pemasukan_idr", Math.round(val[0]));
+            row.put("pengeluaran_idr", Math.round(val[1]));
+            row.put("net_idr", Math.round(val[0] - val[1]));
+            row.put("jumlah_transaksi_masuk", Math.round(val[2]));
+            row.put("jumlah_transaksi_keluar", Math.round(val[3]));
+            out.add(row);
+        }
+        return out;
     }
 
     private List<Map<String, Object>> buildTrendList(Map<YearMonth, double[]> buckets) {
