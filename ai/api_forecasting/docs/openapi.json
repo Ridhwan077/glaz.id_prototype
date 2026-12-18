@@ -654,7 +654,7 @@
             "maxLength": 1000,
             "minLength": 3,
             "title": "Pertanyaan",
-            "description": "Pertanyaan bisnis, KPI, atau konteks prakiraan"
+            "description": "Pertanyaan bisnis, KPI, keuangan aktual, atau konteks prakiraan"
           },
           "top_k": {
             "anyOf": [
@@ -680,6 +680,19 @@
               }
             ],
             "description": "Opsional: lampirkan hasil prakiraan agar jawaban RAG sesuai kondisi minggu target"
+          },
+          "konteks_keuangan": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Konteks Keuangan",
+            "description": "Opsional: ringkasan catatan keuangan & operasional aktual GLAZ.ID dari backend (tanpa PII)"
           }
         },
         "type": "object",
