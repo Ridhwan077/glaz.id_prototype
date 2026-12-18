@@ -3,8 +3,11 @@ package com.glazid.ai.controller;
 import com.glazid.ai.dto.AutoForecastRequest;
 import com.glazid.ai.dto.ForecastRequest;
 import com.glazid.ai.dto.ForecastResponse;
+import com.glazid.ai.dto.RagAskRequest;
+import com.glazid.ai.dto.RagAskResponse;
 import com.glazid.ai.service.AiForecastClientService;
 import com.glazid.ai.service.AiServiceException;
+import com.glazid.ai.service.FinanceAiContextService;
 import com.glazid.ai.service.WeeklyForecastDataService;
 import com.glazid.entity.ForecastLog;
 import jakarta.validation.Valid;
@@ -28,6 +31,7 @@ public class AiForecastController {
 
     private final AiForecastClientService forecastClientService;
     private final WeeklyForecastDataService weeklyForecastDataService;
+    private final FinanceAiContextService financeAiContextService;
 
     /**
      * Send manual ForecastRequest payload to FastAPI POST /v1/forecast.
@@ -49,6 +53,17 @@ public class AiForecastController {
             @RequestParam(defaultValue = "true") boolean ringkasan) {
         ForecastRequest payload = weeklyForecastDataService.buildWeeklyForecastRequest(request);
         return ResponseEntity.ok(forecastClientService.requestForecast(payload, ringkasan));
+    }
+
+    /**
+     * Relay owner question + live financial context snapshot (+ optional forecast) to FastAPI POST /v1/rag/ask.
+     */
+    @PostMapping("/rag/ask")
+    public ResponseEntity<RagAskResponse> askRag(@Valid @RequestBody RagAskRequest request) {
+        Map<String, Object> financialContext = !Boolean.FALSE.equals(request.getIncludeKeuangan())
+                ? financeAiContextService.buildFinancialContext(request.getYear(), request.getMonth())
+                : null;
+        return ResponseEntity.ok(forecastClientService.askRag(request, financialContext));
     }
 
     /**

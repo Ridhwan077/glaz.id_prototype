@@ -27,6 +27,7 @@ import LineAreaChart from '../components/charts/LineAreaChart';
 import DonutChart from '../components/charts/DonutChart';
 import { COLOR_INCOME, COLOR_EXPENSE, COLOR_FORECAST, CHART_COLORS } from '../components/charts/colors';
 import ExportButtons from '../components/ui/ExportButtons';
+import FinanceRagAssistant from '../components/ai/FinanceRagAssistant';
 import { exportToExcel, exportToPdf, fileStamp, tanggal, rupiah } from '../utils/exportUtils';
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -412,7 +413,12 @@ export default function FinancePage() {
   const aiBookingLower = aiData?.rentang_booking?.bawah ?? null;
   const aiBookingUpper = aiData?.rentang_booking?.atas ?? null;
   const aiQuality = aiData?.kualitas_data || aiData?.kualitasData || null;
-  const aiWarnings = aiData?.peringatan || [];
+  const aiWarnings = (aiData?.peringatan || []).filter(
+    (w) =>
+      w?.tingkat !== 'info' &&
+      w?.kode !== 'PENDAPATAN_BELUM_DIUJI' &&
+      w?.kode !== 'PARAMETER_DARI_PROXY'
+  );
   const aiDaily = aiData?.daily_estimate || aiData?.dailyEstimate || null;
   const aiSummary = aiData?.ringkasan || null;
   const aiMeta = aiData?.metadata || null;
@@ -1026,9 +1032,9 @@ export default function FinancePage() {
                       Service prakiraan AI belum tersedia
                     </p>
                     <p className="leading-relaxed">
-                      Backend meneruskan permintaan ke model FastAPI di
-                      <span className="font-mono"> http://localhost:8000</span> (mode mock sedang nonaktif). Jalankan
-                      service model prakiraan, lalu tekan <strong>Jalankan Ulang</strong>.
+                      Layanan prakiraan AI sedang tidak dapat dihubungi (mode mock sedang nonaktif). Pastikan
+                      service FastAPI AI aktif dan terhubung di konfigurasi backend, lalu tekan{' '}
+                      <strong>Jalankan Ulang</strong>.
                     </p>
                     <p className="font-mono text-[11px] text-text-muted break-all">{ai.error}</p>
                   </div>
@@ -1172,6 +1178,16 @@ export default function FinancePage() {
                 )}
               </div>
             )}
+
+            <FinanceRagAssistant
+              year={year}
+              month={month}
+              monthOptions={MONTH_SHORT}
+              onChangeMonth={setMonth}
+              onChangeYear={setYear}
+              periodLabel={periodLabel}
+              aiData={aiData}
+            />
           </ChartCard>
 
           {/* --- Section B: Internal trend forecast --- */}

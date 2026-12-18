@@ -55,7 +55,7 @@ def ringkasan_templat(h: HasilPrakiraan) -> str:
         teks.append(
             f"Minggu itu ada hari libur ({nama}); pengaruhnya pada booking belum terbukti, jadi tidak dipakai mengubah angka."
         )
-    teks += [p.pesan for p in h.peringatan if p.tingkat in ("peringatan", "info")]
+    teks += [p.pesan for p in h.peringatan if p.tingkat == "peringatan"]
     if h.tingkat_keyakinan == "rendah":
         teks.append("Anggap ini perkiraan kasar, bukan target.")
     return " ".join(teks)

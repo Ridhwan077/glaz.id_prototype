@@ -184,3 +184,73 @@ def test_settings_muat_env_dari_direktori_lain(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     env_files = Settings.model_config.get("env_file")
     assert RAIZ / ".env" in env_files
+
+
+def test_rag_dengan_konteks_keuangan_dan_tolak_ood(client, req):
+    konteks_keu = {
+        "periode_aktif": {"tahun": 2026, "bulan": 12, "label": "Des 2026"},
+        "ringkasan_bulan_aktif": {
+            "total_pemasukan_idr": 14500000,
+            "total_pengeluaran_idr": 2150000,
+            "net_cash_flow_idr": 12350000,
+            "total_payout_teknisi_idr": 1850000,
+            "jumlah_booking_selesai": 5,
+        },
+        "keseluruhan_rekam_kas": {
+            "total_pemasukan_idr": 82000000,
+            "total_pengeluaran_idr": 9500000,
+            "net_cash_flow_idr": 72500000,
+            "rentang_tanggal": "2026-09-14 s/d 2026-12-18",
+        },
+        "rincian_layanan_bulan_aktif": [
+            {"serviceName": "Coating Plus", "bookingCount": 3, "totalRevenue": 9900000, "percentage": 68.3}
+        ],
+    }
+
+    r = client.post(
+        "/v1/rag/ask",
+        json={
+            "pertanyaan": "Berapa pemasukan, pengeluaran, dan layanan terlaris bulan ini?",
+            "konteks_keuangan": konteks_keu,
+        },
+    )
+    assert r.status_code == 200
+    j = r.json()
+    assert j["sumber"] == "retrieval_only"
+    assert "14.500.000" in j["jawaban"]
+    assert "Coating Plus" in j["jawaban"]
+
+    layanan = LayananRAG(settings_uji(rag_vector_backend="numpy", rag_embedding_backend="hashing"))
+    prompt = layanan._bangun_prompt("Ringkas keuangan", layanan._chunks[:1], None, konteks_keuangan=konteks_keu)
+    assert "DATA KEUANGAN AKTUAL GLAZ.ID:" in prompt
+    assert "Coating Plus" in prompt
+
+    # Pastikan OOD tetap ditolak walaupun konteks keuangan + prakiraan ikut dikirim
+    hasil_forecast = client.post("/v1/forecast?ringkasan=false", json=req).json()
+    for q_ood in [
+        "Buatkan resep nasi goreng spesial yang enak",
+        "What is the capital of France?",
+    ]:
+        r_ood = client.post(
+            "/v1/rag/ask",
+            json={
+                "pertanyaan": q_ood,
+                "hasil_prakiraan": hasil_forecast,
+                "konteks_keuangan": konteks_keu,
+            },
+        )
+        assert r_ood.status_code == 200
+        assert r_ood.json()["sumber"] == "out_of_context"
+
+    # Pertanyaan ringkas dalam Bahasa Inggris / campuran terkait keuangan harus lolos
+    for q_en in ["summary this month", "how is our profit this month?", "top service overall"]:
+        r_en = client.post(
+            "/v1/rag/ask",
+            json={
+                "pertanyaan": q_en,
+                "hasil_prakiraan": hasil_forecast,
+                "konteks_keuangan": konteks_keu,
+            },
+        )
+        assert r_en.status_code == 200
+        assert r_en.json()["sumber"] != "out_of_context", f"Pertanyaan bisnis gagal lolos: {q_en}"

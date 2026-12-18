@@ -119,6 +119,7 @@ export const aiAPI = {
     api.post('/ai/forecast/auto', {}, { params }),
   forecast: (payload, params = { ringkasan: true }) =>
     api.post('/ai/forecast', payload, { params }),
+  ragAsk: (payload) => api.post('/ai/rag/ask', payload),
   health: () => api.get('/ai/health'),
   modelInfo: () => api.get('/ai/model-info'),
   logs: () => api.get('/ai/logs'),
