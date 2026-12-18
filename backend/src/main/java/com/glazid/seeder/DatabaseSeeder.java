@@ -2,6 +2,7 @@ package com.glazid.seeder;
 
 import com.glazid.entity.*;
 import com.glazid.repository.*;
+import com.glazid.util.PhoneNormalizer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Component
@@ -28,6 +30,9 @@ public class DatabaseSeeder implements CommandLineRunner {
 
     @Value("${app.seed.demo-bookings:false}")
     private boolean seedDemoBookings;
+
+    @Value("${app.seed.demo-weeks:8}")
+    private int seedDemoWeeks;
 
     private final UserRepository userRepository;
     private final StaffRepository staffRepository;
@@ -50,11 +55,16 @@ public class DatabaseSeeder implements CommandLineRunner {
         log.info("Checking GLAZ.ID v2 database seeding status...");
 
         // 1. Seed default users & staff (passwords hashed with BCryptPasswordEncoder)
-        User owner = ensureUser("owner", "admin123", "Mas Jovanca & Mas Deandre", User.Role.OWNER);
-        // Sinkronkan nama tampilan owner walau database sudah pernah ter-seed sebelumnya.
-        if (!"Mas Jovanca & Mas Deandre".equals(owner.getFullName())) {
-            owner.setFullName("Mas Jovanca & Mas Deandre");
+        // Two separate Owner accounts: Jovanca (username: owner, keeps quick-login compatible) & Deandre (username: deandre)
+        User owner = ensureUser("owner", "admin123", "Jovanca", User.Role.OWNER);
+        if (!"Jovanca".equals(owner.getFullName())) {
+            owner.setFullName("Jovanca");
             userRepository.save(owner);
+        }
+        User ownerDeandre = ensureUser("deandre", "admin123", "Deandre", User.Role.OWNER);
+        if (!"Deandre".equals(ownerDeandre.getFullName())) {
+            ownerDeandre.setFullName("Deandre");
+            userRepository.save(ownerDeandre);
         }
         Staff s1 = ensureStaff("ahmad.rizky", "staff123", "Ahmad Rizky", "08123456001", "Jakarta Selatan", "Lead Detailer");
         Staff s2 = ensureStaff("bayu.pratama", "staff123", "Bayu Pratama", "08123456002", "Depok", "Detailer");
@@ -180,12 +190,24 @@ public class DatabaseSeeder implements CommandLineRunner {
                 return 0;
             }
 
-            String line;
-            int weekIndex = 0;
-            while ((line = reader.readLine()) != null) {
-                line = line.trim();
-                if (line.isEmpty()) continue;
+            List<String> dataLines = new ArrayList<>();
+            String rawLine;
+            while ((rawLine = reader.readLine()) != null) {
+                rawLine = rawLine.trim();
+                if (!rawLine.isEmpty()) {
+                    dataLines.add(rawLine);
+                }
+            }
 
+            // Limit to the latest N weeks when app.seed.demo-weeks > 0 (0 = seed all weeks in CSV)
+            if (seedDemoWeeks > 0 && dataLines.size() > seedDemoWeeks) {
+                dataLines = dataLines.subList(dataLines.size() - seedDemoWeeks, dataLines.size());
+            }
+            log.info("Seeding {} week(s) from demo_riwayat_mingguan.csv (app.seed.demo-weeks={})",
+                    dataLines.size(), seedDemoWeeks);
+
+            int weekIndex = 0;
+            for (String line : dataLines) {
                 String[] parts = line.split(",");
                 if (parts.length < 5) continue;
 
@@ -400,9 +422,10 @@ public class DatabaseSeeder implements CommandLineRunner {
     }
 
     private Customer ensureCustomer(String name, String phone, String address, String area, String notes) {
-        return customerRepository.findByPhone(phone).orElseGet(() -> customerRepository.save(Customer.builder()
+        String normalizedPhone = PhoneNormalizer.normalize(phone);
+        return customerRepository.findByNormalizedPhone(normalizedPhone).orElseGet(() -> customerRepository.save(Customer.builder()
                 .name(name)
-                .phone(phone)
+                .phone(normalizedPhone)
                 .address(address)
                 .area(area)
                 .notes(notes)

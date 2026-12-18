@@ -1,75 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
-import { AlertTriangle, Lock, Save, Percent, Coins, Route, Gauge, Loader2 } from 'lucide-react';
+import { Lock, Save, Percent, Coins, Route, Gauge, Loader2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { appSettingAPI } from '../services/api';
 import Button from '../components/ui/Button';
 import { useToast } from '../components/ui/Toast';
-
-const OWNER_ASK_FURTHER_ITEMS = [
-  {
-    id: 1,
-    module: 'Pricelist & Kendaraan',
-    question: 'Apa saja kriteria ukuran kendaraan Small, Medium, Large, dan Xtra Large?',
-    detail: 'Diperlukan acuan kategori model mobil agar penentuan size (S/M/L/XL) konsisten saat pembuatan booking.',
-    status: 'Perlu Konfirmasi Owner',
-  },
-  {
-    id: 2,
-    module: 'Pricelist Coating',
-    question: 'Mengapa contoh booking Prestige Package mencantumkan Rp4.000.000, sedangkan pricelist Prestige Small Rp4.500.000?',
-    detail: 'Perbedaan harga antara catatan contoh dan tabel pricelist perlu dikonfirmasi sebelum aturan harga otomatis dikunci.',
-    status: 'Perlu Konfirmasi Owner',
-  },
-  {
-    id: 3,
-    module: 'Garansi & Maintenance',
-    question: 'Apakah semua treatment memiliki masa garansi dan interval maintenance yang berbeda?',
-    detail: 'Klaim masa perlindungan coating (1–2 thn / 3 thn / 5 thn) vs garansi dokumen (2 tahun) serta aturan reminder 6 bulanan belum boleh dianggap sama otomatis.',
-    status: 'Perlu Konfirmasi Owner',
-  },
-  {
-    id: 4,
-    module: 'Komisi Staf',
-    question: 'Bagaimana perhitungan komisi untuk cuci mobil, PPF, kaca film, dan treatment gabungan?',
-    detail: 'Detailing/coating 5%, namun cuci mobil (Rp50.000), PPF, kaca film, dan pembagian multi-staf masih perlu konfirmasi skema.',
-    status: 'Perlu Konfirmasi Owner',
-  },
-  {
-    id: 5,
-    module: 'Uang Jalan Home Service',
-    question: 'Apakah uang jalan Rp7.000/km (>10 km) dihitung satu arah atau pulang-pergi, dan bagaimana jika dikerjakan beberapa staf?',
-    detail: 'Perlu konfirmasi perhitungan jarak (1 arah vs PP) serta apakah uang jalan per kunjungan atau per teknisi.',
-    status: 'Perlu Konfirmasi Owner',
-  },
-  {
-    id: 6,
-    module: 'Inventory & Stock Opname',
-    question: 'Apakah inventory mencakup bahan habis pakai, alat kerja, atau keduanya?',
-    detail: 'Perlu dipastikan apakah pemakaian bahan dicatat pada setiap treatment atau melalui stock opname berkala.',
-    status: 'Perlu Konfirmasi Owner',
-  },
-  {
-    id: 7,
-    module: 'Keuangan & Pembayaran',
-    question: 'Bagaimana penanganan uang muka, pelunasan, refund, dan pengeluaran vendor, serta apakah transaksi dicatat setelah pembayaran dikonfirmasi?',
-    detail: 'Status pekerjaan (Done) dan status pembayaran (Lunas/DP) dipisahkan secara konsep; konfirmasi pembayaran oleh owner perlu disepakati.',
-    status: 'Perlu Konfirmasi Owner',
-  },
-  {
-    id: 8,
-    module: 'Hak Akses Staf',
-    question: 'Apakah staff hanya melihat progres atau juga diperbolehkan memperbarui status pekerjaan?',
-    detail: 'Saat ini pembaruan status progres diizinkan untuk tugas milik staf sendiri, sementara perubahan jadwal dan pengelolaan data operasional tetap khusus Owner.',
-    status: 'Perlu Konfirmasi Owner',
-  },
-  {
-    id: 9,
-    module: 'Integrasi Eksternal',
-    question: 'Bagaimana kesiapan Google Calendar API (reminder 30 menit) dan kanal WhatsApp / AI Chatbot?',
-    detail: 'Kalender internal & pengingat 30 menit di UI sudah tersedia sambil memvalidasi integrasi API Google Calendar dan WhatsApp.',
-    status: 'Perlu Validasi Teknis',
-  },
-];
 
 const SETTING_META = {
   commission_rate: { label: 'Persentase Komisi Teknisi', unit: '%', icon: Percent },
@@ -141,20 +75,19 @@ export default function SettingsPage() {
     }
   };
 
-  const safeTab =
-    !isOwner && (activeTab === 'ASK_FURTHER' || activeTab === 'CONFIG') ? 'SYSTEM' : activeTab;
+  const safeTab = !isOwner && activeTab === 'CONFIG' ? 'SYSTEM' : activeTab;
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div>
         <h1 className="text-2xl font-heading font-bold text-text-primary">
-          {isOwner ? 'Pengaturan Sistem & Panduan Operasional' : 'Profil & Panduan Kerja Staf'}
+          {isOwner ? 'Pengaturan Sistem' : 'Profil & Akun Staf'}
         </h1>
         <p className="text-xs text-text-muted mt-0.5">
           {isOwner
-            ? 'Informasi akun, panduan alur kerja end-to-end, dan daftar konfirmasi requirement (ASK FURTHER)'
-            : 'Informasi akun staf dan panduan operasional pelaksanaan tugas harian'}
+            ? 'Informasi akun dan konfigurasi parameter operasional studio'
+            : 'Informasi akun staf dan hak akses'}
         </p>
       </div>
 
@@ -168,7 +101,7 @@ export default function SettingsPage() {
               : 'bg-card-bg-alt text-text-secondary hover:text-text-primary hover:bg-card-bg'
           }`}
         >
-          Profil & Akun
+          Profil &amp; Akun
         </button>
 
         {isOwner && (
@@ -181,31 +114,6 @@ export default function SettingsPage() {
             }`}
           >
             Konfigurasi Sistem
-          </button>
-        )}
-
-        <button
-          onClick={() => setActiveTab('GUIDE')}
-          className={`px-4 py-2 rounded-lg text-xs font-label font-semibold transition-colors cursor-pointer ${
-            safeTab === 'GUIDE'
-              ? 'bg-primary text-white shadow-sm'
-              : 'bg-card-bg-alt text-text-secondary hover:text-text-primary hover:bg-card-bg'
-          }`}
-        >
-          {isOwner ? 'Panduan Alur Sistem (SOP)' : 'Panduan Kerja Staf'}
-        </button>
-
-        {isOwner && (
-          <button
-            onClick={() => setActiveTab('ASK_FURTHER')}
-            className={`px-4 py-2 rounded-lg text-xs font-label font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
-              safeTab === 'ASK_FURTHER'
-                ? 'bg-primary text-white shadow-sm'
-                : 'bg-card-bg-alt text-text-secondary hover:text-text-primary hover:bg-card-bg'
-            }`}
-          >
-            <AlertTriangle className="w-3.5 h-3.5 text-warning" />
-            <span>Daftar ASK FURTHER ({OWNER_ASK_FURTHER_ITEMS.length})</span>
           </button>
         )}
       </div>
@@ -243,31 +151,7 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          {isOwner ? (
-            <div className="p-6 rounded-xl bg-card-bg border border-border space-y-3 text-xs">
-              <h3 className="text-sm font-heading font-bold text-text-primary">
-                Status Server & Database
-              </h3>
-              <div className="space-y-2 text-text-secondary">
-                <div className="flex justify-between py-1 border-b border-border/50">
-                  <span>Backend Framework:</span>
-                  <span className="font-mono text-text-primary font-semibold">Spring Boot 4.0</span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-border/50">
-                  <span>Database:</span>
-                  <span className="font-mono text-text-primary font-semibold">MySQL (glazid)</span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-border/50">
-                  <span>Frontend Framework:</span>
-                  <span className="font-mono text-text-primary font-semibold">React 19 + Tailwind CSS</span>
-                </div>
-                <div className="flex justify-between py-1">
-                  <span>Design System:</span>
-                  <span className="text-emerald-400 font-semibold">GLAZ.ID Luxury Automotive (Dark & Light)</span>
-                </div>
-              </div>
-            </div>
-          ) : (
+          {!isOwner && (
             <div className="p-5 rounded-xl bg-card-bg border border-border flex items-start gap-3 text-xs text-text-secondary">
               <Lock className="w-4 h-4 text-emerald-400 mt-0.5 flex-shrink-0" />
               <div className="space-y-1">
@@ -286,133 +170,12 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* TAB 2: PANDUAN PENGGUNAAN SOP */}
-      {safeTab === 'GUIDE' && (
-        <div className="p-6 rounded-xl bg-card-bg border border-border space-y-6 text-xs max-w-3xl leading-relaxed text-text-secondary">
-          {isOwner ? (
-            <>
-              <div>
-                <h3 className="text-base font-heading font-bold text-text-primary mb-2">
-                  Alur Kerja End-to-End GLAZ.ID (Owner)
-                </h3>
-                <p>
-                  Sistem manajemen GLAZ.ID menghubungkan alur operasional studio secara terpusat dari
-                  penerimaan pesanan pelanggan hingga rekapitulasi keuangan:
-                </p>
-              </div>
-
-              <div className="space-y-4">
-                <div className="p-4 rounded-lg bg-card-bg-alt border border-border">
-                  <span className="font-heading font-bold text-emerald-400 text-sm block mb-1">
-                    1. Pembuatan Booking & Penjadwalan FIFO
-                  </span>
-                  <span>
-                    Owner memasukkan data pelanggan, mobil, ukuran (S/M/L/XL), lokasi (Workshop atau
-                    Home Service), serta paket layanan sesuai pricelist database. Sistem memprioritaskan
-                    urutan FIFO dan membantu menghindari bentrok jadwal staf.
-                  </span>
-                </div>
-
-                <div className="p-4 rounded-lg bg-card-bg-alt border border-border">
-                  <span className="font-heading font-bold text-emerald-400 text-sm block mb-1">
-                    2. Penugasan & Perubahan Jadwal Staf
-                  </span>
-                  <span>
-                    Booking yang telah dikonfirmasi muncul di kalender studio dan otomatis masuk ke
-                    daftar tugas staf terkait. Jika Owner melakukan reschedule, staf akan langsung
-                    melihat penanda perubahan jadwal di portal staf mereka.
-                  </span>
-                </div>
-
-                <div className="p-4 rounded-lg bg-card-bg-alt border border-border">
-                  <span className="font-heading font-bold text-emerald-400 text-sm block mb-1">
-                    3. Pemantauan Progres Pengerjaan
-                  </span>
-                  <span>
-                    Owner memantau progres kendaraan mulai dari Terjadwal, Sedang Dikerjakan, hingga
-                    Selesai langsung dari Dashboard dan Daftar Booking.
-                  </span>
-                </div>
-
-                <div className="p-4 rounded-lg bg-card-bg-alt border border-border">
-                  <span className="font-heading font-bold text-emerald-400 text-sm block mb-1">
-                    4. Keuangan, Cash In/Out & Rekap Komisi
-                  </span>
-                  <span>
-                    Booking yang selesai dicatat ke buku kas, pengeluaran operasional & uang jalan
-                    dicatat di modul Keuangan, serta rekap laporan keuangan tersedia secara bulanan.
-                  </span>
-                </div>
-              </div>
-            </>
-          ) : (
-            <>
-              <div>
-                <h3 className="text-base font-heading font-bold text-text-primary mb-2">
-                  Panduan Kerja Harian Staf GLAZ.ID
-                </h3>
-                <p>
-                  Gunakan portal staf ini untuk mencatat kehadiran harian dan memantau detail unit
-                  yang harus dikerjakan:
-                </p>
-              </div>
-
-              <div className="space-y-4">
-                <div className="p-4 rounded-lg bg-card-bg-alt border border-border">
-                  <span className="font-heading font-bold text-emerald-400 text-sm block mb-1">
-                    1. Absensi Masuk & Pulang
-                  </span>
-                  <span>
-                    Pada menu <strong>Dashboard & Absensi</strong>, lakukan <em>Absen Masuk</em>{' '}
-                    saat memulai shift (pilih Workshop Studio atau Home Service) dan{' '}
-                    <em>Absen Pulang</em> saat shift selesai.
-                  </span>
-                </div>
-
-                <div className="p-4 rounded-lg bg-card-bg-alt border border-border">
-                  <span className="font-heading font-bold text-emerald-400 text-sm block mb-1">
-                    2. Cek Jadwal & Perubahan Jadwal
-                  </span>
-                  <span>
-                    Periksa menu <strong>Jadwal Saya</strong> atau <strong>Tugas Saya</strong> untuk
-                    melihat urutan jam pengerjaan, pengingat 30 menit sebelum jadwal dimulai, serta
-                    label peringatan jika Owner mengubah jadwal booking.
-                  </span>
-                </div>
-
-                <div className="p-4 rounded-lg bg-card-bg-alt border border-border">
-                  <span className="font-heading font-bold text-emerald-400 text-sm block mb-1">
-                    3. Periksa Detail Unit, Treatment & Lokasi
-                  </span>
-                  <span>
-                    Klik tombol <strong>Detail</strong> pada kartu tugas untuk memeriksa merek/model
-                    mobil, plat nomor, ukuran kendaraan, paket treatment, catatan khusus pelanggan,
-                    kontak WhatsApp, serta tautan Google Maps untuk layanan Home Service.
-                  </span>
-                </div>
-
-                <div className="p-4 rounded-lg bg-card-bg-alt border border-border">
-                  <span className="font-heading font-bold text-emerald-400 text-sm block mb-1">
-                    4. Pembaruan Progres Pekerjaan
-                  </span>
-                  <span>
-                    Tekan <strong>Mulai Pengerjaan</strong> saat mulai menangani kendaraan dan{' '}
-                    <strong>Tandai Selesai</strong> setelah serah terima selesai. Untuk perubahan
-                    jadwal atau data pesanan, silakan hubungi Owner.
-                  </span>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
       {/* TAB: KONFIGURASI SISTEM (OWNER ONLY) */}
       {isOwner && safeTab === 'CONFIG' && (
         <div className="space-y-4 max-w-3xl">
           <div className="p-5 rounded-xl bg-card-bg border border-border space-y-1 text-xs">
             <h3 className="text-sm font-heading font-bold text-text-primary">
-              Parameter Komisi, Uang Jalan & Upah Teknisi
+              Parameter Komisi, Uang Jalan &amp; Upah Teknisi
             </h3>
             <p className="text-text-secondary leading-relaxed">
               Nilai ini dipakai sistem untuk menghitung upah &amp; komisi teknisi otomatis pada setiap
@@ -481,54 +244,6 @@ export default function SettingsPage() {
               </div>
             </>
           )}
-        </div>
-      )}
-
-      {/* TAB 3: DAFTAR ASK FURTHER (OWNER ONLY) */}
-      {isOwner && safeTab === 'ASK_FURTHER' && (
-        <div className="space-y-4">
-          <div className="p-4 rounded-xl bg-notice-warning-bg border border-notice-warning-border text-xs text-notice-warning-text flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
-            <div>
-              <span className="font-heading font-bold text-sm block mb-1">
-                Pertanyaan Bisnis yang Memerlukan Konfirmasi Owner
-              </span>
-              <p className="leading-relaxed">
-                Sesuai dokumen Requirement Gathering GLAZ.ID Auto Care, item di bawah memerlukan
-                konfirmasi final sebelum aturan perhitungan otomatis dikunci.
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            {OWNER_ASK_FURTHER_ITEMS.map((item) => (
-              <div
-                key={item.id}
-                className="p-5 rounded-xl bg-card-bg border border-border/80 flex flex-col md:flex-row md:items-center justify-between gap-4"
-              >
-                <div className="space-y-1 max-w-2xl">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-mono text-text-muted">#{item.id}</span>
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-card-bg-alt border border-border text-emerald-400 font-label">
-                      {item.module}
-                    </span>
-                  </div>
-                  <h4 className="text-sm font-heading font-bold text-text-primary">
-                    {item.question}
-                  </h4>
-                  <p className="text-xs text-text-secondary leading-relaxed pt-1">
-                    {item.detail}
-                  </p>
-                </div>
-
-                <div className="self-start md:self-center flex-shrink-0">
-                  <span className="px-3 py-1 rounded-full text-xs font-label font-medium bg-warning/24 text-warning border border-warning/45">
-                    {item.status}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
         </div>
       )}
     </div>
