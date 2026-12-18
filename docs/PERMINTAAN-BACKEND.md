@@ -41,6 +41,8 @@ Saat ini memakai boolean `isPaid` (turunan ada/tidaknya `CASH_IN`).
 - **Complaint log** — tabel + endpoint keluhan pelanggan (RG §13 P2).
 - **Pemisahan 2 akun Owner** (Mas Jovanca & Mas Deandre) — pembeda audit per owner (RG §1, §3).
 - **`invoice_number` + kirim otomatis invoice** — opsional; nomor resmi & pengiriman email/WhatsApp.
+- **Endpoint health publik** (opsional) — mis. `GET /api/public/health` yang mengecek koneksi DB, untuk
+  indikator **Sistem Aktif** di halaman Login. Saat ini frontend memakai *probe* ke endpoint publik yang ada.
 
 ---
 

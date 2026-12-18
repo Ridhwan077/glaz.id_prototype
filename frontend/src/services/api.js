@@ -163,3 +163,9 @@ export const bookingRequestAPI = {
   confirm: (id, data) => api.post(`/booking-requests/${id}/confirm`, data),
   reject: (id) => api.delete(`/booking-requests/${id}`),
 };
+
+// Cek koneksi sistem & database (probe endpoint publik; status < 500 = terhubung)
+export const systemAPI = {
+  health: () =>
+    api.get('/public/booking-links/__healthcheck__', { validateStatus: () => true }),
+};
