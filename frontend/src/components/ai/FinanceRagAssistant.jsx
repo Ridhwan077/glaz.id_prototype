@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Bot,
   Send,
-  BookOpen,
   ChevronDown,
   ChevronUp,
   AlertTriangle,
@@ -77,16 +76,10 @@ function parseRagAnswer(text) {
     });
 }
 
-function AnswerCard({
-  card,
-  sourcesOpen,
-  onToggleSources,
-  onDismiss,
-}) {
+function AnswerCard({ card, onDismiss }) {
   const d = card.data || {};
   const badge = SOURCE_BADGES[d.sumber] || SOURCE_BADGES.retrieval_only;
   const blocks = parseRagAnswer(d.jawaban);
-  const sources = Array.isArray(d.konteks) ? d.konteks : [];
 
   return (
     <div className="rounded-xl p-4 bg-card-bg-alt border border-border/90 space-y-2.5">
@@ -146,48 +139,6 @@ function AnswerCard({
           );
         })}
       </div>
-
-      {sources.length > 0 && (
-        <div className="pt-1.5 border-t border-border/50">
-          <button
-            type="button"
-            onClick={() => onToggleSources(card.id)}
-            className="inline-flex items-center gap-1.5 text-[11px] font-label font-medium text-text-secondary hover:text-text-primary cursor-pointer"
-          >
-            <BookOpen className="w-3.5 h-3.5 text-primary" />
-            <span>Sumber rujukan ({sources.length})</span>
-            {sourcesOpen ? (
-              <ChevronUp className="w-3.5 h-3.5" />
-            ) : (
-              <ChevronDown className="w-3.5 h-3.5" />
-            )}
-          </button>
-
-          {sourcesOpen && (
-            <div className="mt-2 grid grid-cols-1 md:grid-cols-2 gap-2">
-              {sources.map((src, idx) => (
-                <div
-                  key={src.id || idx}
-                  className="p-2.5 rounded-lg bg-card-bg border border-border/70 text-[11px] space-y-1"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono font-semibold text-text-primary truncate">
-                      {src.sumber}
-                    </span>
-                    {src.skor != null && (
-                      <span className="font-mono text-[10px] text-text-muted flex-shrink-0">
-                        skor {Number(src.skor).toFixed(2)}
-                      </span>
-                    )}
-                  </div>
-                  <p className="font-medium text-text-secondary truncate">{src.judul}</p>
-                  <p className="text-[10px] text-text-muted line-clamp-2">{src.cuplikan}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }
@@ -207,7 +158,6 @@ export default function FinanceRagAssistant({
   const [askingQuestion, setAskingQuestion] = useState('');
   const [error, setError] = useState('');
   const [cards, setCards] = useState(() => loadSavedCards());
-  const [expandedSources, setExpandedSources] = useState({});
   const [archiveOpen, setArchiveOpen] = useState(false);
   const seqRef = useRef(getNextCardSeq(cards));
 
@@ -273,23 +223,12 @@ export default function FinanceRagAssistant({
       }
       return next;
     });
-    setExpandedSources((prev) => {
-      if (!prev[cardId]) return prev;
-      const copy = { ...prev };
-      delete copy[cardId];
-      return copy;
-    });
   };
 
   const clearAllCards = () => {
     setCards([]);
-    setExpandedSources({});
     setArchiveOpen(false);
     setError('');
-  };
-
-  const toggleSources = (cardId) => {
-    setExpandedSources((prev) => ({ ...prev, [cardId]: !prev[cardId] }));
   };
 
   const recentCards = cards.slice(0, MAX_PINNED_VISIBLE);
@@ -400,13 +339,7 @@ export default function FinanceRagAssistant({
       {recentCards.length > 0 && (
         <div className="space-y-2.5">
           {recentCards.map((card) => (
-            <AnswerCard
-              key={card.id}
-              card={card}
-              sourcesOpen={Boolean(expandedSources[card.id])}
-              onToggleSources={toggleSources}
-              onDismiss={dismissCard}
-            />
+            <AnswerCard key={card.id} card={card} onDismiss={dismissCard} />
           ))}
 
           {/* Overflow archive bar so older answers stay accessible without bloating the page */}
@@ -442,13 +375,7 @@ export default function FinanceRagAssistant({
               {archiveOpen && (
                 <div className="max-h-[380px] overflow-y-auto space-y-2.5 pr-1">
                   {olderCards.map((card) => (
-                    <AnswerCard
-                      key={card.id}
-                      card={card}
-                      sourcesOpen={Boolean(expandedSources[card.id])}
-                      onToggleSources={toggleSources}
-                      onDismiss={dismissCard}
-                    />
+                    <AnswerCard key={card.id} card={card} onDismiss={dismissCard} />
                   ))}
                 </div>
               )}
