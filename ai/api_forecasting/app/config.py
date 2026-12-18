@@ -9,7 +9,11 @@ RAIZ = Path(__file__).resolve().parent.parent
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=(RAIZ / ".env", ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
     # Lokasi artefak model (hasil ekspor notebook training)
     artifacts_dir: Path = RAIZ / "artifacts"

@@ -23,6 +23,7 @@ dist-ssr
 *.sln
 *.sw?
 postman/
+dokumen-deploy/
 
 # Secrets & private raw data
 .env
@@ -36,3 +37,4 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
+ai/api_forecasting/artifacts/rag_chroma/
