@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
+import { systemAPI } from '../services/api';
 import { Lock, User, ArrowRight, Loader2, Eye, EyeOff } from 'lucide-react';
 import GlazLogo from '../components/ui/GlazLogo';
 import ThemeToggle from '../components/ui/ThemeToggle';
@@ -12,10 +13,29 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [systemOnline, setSystemOnline] = useState(null); // null = memeriksa
 
   const { login } = useAuth();
   const navigate = useNavigate();
   const { showToast } = useToast();
+
+  useEffect(() => {
+    let active = true;
+    const check = async () => {
+      try {
+        const res = await systemAPI.health();
+        if (active) setSystemOnline(res.status < 500);
+      } catch {
+        if (active) setSystemOnline(false);
+      }
+    };
+    check();
+    const timer = setInterval(check, 30000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -42,8 +62,37 @@ export default function Login() {
 
   return (
     <div className="min-h-screen bg-page-bg flex flex-col justify-center items-center px-4 relative overflow-hidden transition-colors duration-200">
-      {/* Theme Toggle */}
-      <div className="absolute top-5 right-5 z-20">
+      {/* Indicator + Theme Toggle */}
+      <div className="absolute top-5 right-5 z-20 flex items-center gap-3">
+        <div
+          className={`flex items-center gap-2 px-3 py-1 rounded border text-[11px] font-label ${
+            systemOnline === null
+              ? 'border-border text-text-muted'
+              : systemOnline
+                ? 'border-success/40 text-success'
+                : 'border-danger/40 text-danger'
+          }`}
+          title={
+            systemOnline === null
+              ? 'Memeriksa koneksi sistem…'
+              : systemOnline
+                ? 'Sistem & database terhubung'
+                : 'Sistem atau database tidak terhubung'
+          }
+        >
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              systemOnline === null ? 'bg-text-muted' : systemOnline ? 'bg-success' : 'bg-danger'
+            }`}
+          />
+          <span>
+            {systemOnline === null
+              ? 'Memeriksa…'
+              : systemOnline
+                ? 'Sistem Aktif'
+                : 'Sistem Tidak Terhubung'}
+          </span>
+        </div>
         <ThemeToggle />
       </div>
 

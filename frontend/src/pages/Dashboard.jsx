@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Calendar as CalendarIcon,
@@ -20,6 +20,7 @@ import {
   MessageCircle,
   Inbox,
   X,
+  RefreshCw,
 } from 'lucide-react';
 import { dashboardAPI, financeAPI, bookingLinkAPI, bookingRequestAPI, serviceAPI, staffAPI, appSettingAPI } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
@@ -90,8 +91,17 @@ export default function Dashboard() {
     fetchDashboard();
   }, []);
 
+  const fetchQueue = useCallback(async () => {
+    try {
+      const r = await bookingRequestAPI.getQueue();
+      setQueue(r.data || []);
+    } catch {
+      showToast('Gagal memuat antrean customer', 'error');
+    }
+  }, [showToast]);
+
   useEffect(() => {
-    bookingRequestAPI.getQueue().then((r) => setQueue(r.data || [])).catch(() => {});
+    fetchQueue();
     Promise.all([
       serviceAPI.getPackages().catch(() => ({ data: [] })),
       staffAPI.getAll().catch(() => ({ data: [] })),
@@ -105,7 +115,7 @@ export default function Dashboard() {
         travelRate: numberSetting(map, 'travel_rate_per_km', 7000),
       });
     });
-  }, []);
+  }, [fetchQueue]);
 
   // Uang jalan otomatis untuk antrean Home Service
   useEffect(() => {
@@ -224,7 +234,7 @@ export default function Dashboard() {
       await bookingRequestAPI.confirm(queueItem.id, payload);
       showToast('Antrean dikonfirmasi — booking berhasil dibuat', 'success');
       setQueueModalOpen(false);
-      bookingRequestAPI.getQueue().then((r) => setQueue(r.data || [])).catch(() => {});
+      fetchQueue();
       fetchDashboard();
     } catch (err) {
       showToast(err.response?.data?.message || 'Gagal mengonfirmasi antrean', 'error');
@@ -240,7 +250,7 @@ export default function Dashboard() {
       await bookingRequestAPI.reject(rejectTarget.id);
       showToast('Antrean diabaikan', 'success');
       setRejectTarget(null);
-      bookingRequestAPI.getQueue().then((r) => setQueue(r.data || [])).catch(() => {});
+      fetchQueue();
     } catch (err) {
       showToast(err.response?.data?.message || 'Gagal mengabaikan antrean', 'error');
     } finally {
@@ -425,15 +435,25 @@ export default function Dashboard() {
               </p>
             </div>
           </div>
-          <span
-            className={`px-3 py-1 rounded text-xs font-label border ${
-              queue.length > 0
-                ? 'bg-warning/24 text-warning border-warning/45'
-                : 'bg-card-bg-alt text-text-muted border-border'
-            }`}
-          >
-            {queue.length} menunggu
-          </span>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <span
+              className={`px-3 py-1 rounded text-xs font-label border ${
+                queue.length > 0
+                  ? 'bg-warning/24 text-warning border-warning/45'
+                  : 'bg-card-bg-alt text-text-muted border-border'
+              }`}
+            >
+              {queue.length} menunggu
+            </span>
+            <button
+              onClick={fetchQueue}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-border bg-card-bg text-xs font-label text-text-secondary hover:text-text-primary cursor-pointer"
+              title="Muat ulang antrean"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Muat Ulang
+            </button>
+          </div>
         </div>
 
         {queue.length === 0 ? (
