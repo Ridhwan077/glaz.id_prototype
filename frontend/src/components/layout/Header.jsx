@@ -35,11 +35,6 @@ export default function Header({ onMenuClick = () => {} }) {
 
       <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
         <ThemeToggle />
-
-        <div className="hidden sm:flex items-center gap-2 px-3 py-1 rounded border border-border text-[11px] font-label text-text-secondary">
-          <span className="h-1.5 w-1.5 rounded-full bg-success" />
-          <span>Sistem Aktif</span>
-        </div>
       </div>
     </header>
   );
