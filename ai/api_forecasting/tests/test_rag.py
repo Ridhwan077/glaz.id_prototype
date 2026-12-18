@@ -1,9 +1,11 @@
+from app.config import RAIZ, Settings
 from app.rag import (
     HashingEmbedder,
     JawabanRAGTerstruktur,
     LayananRAG,
     NumpyVectorStore,
     PESAN_PENOLAKAN_SOPAN,
+    buat_embedder,
     format_jawaban_rag,
     muat_dokumen_proyek,
 )
@@ -132,3 +134,53 @@ def test_pertanyaan_dalam_konteks_tidak_ikut_tertolak():
         resp = layanan.tanya(PermintaanRAG(pertanyaan=q))
         assert resp.sumber != "out_of_context", f"Pertanyaan usaha malah ditolak: {q}"
         assert len(resp.konteks) > 0
+
+
+def test_buat_embedder_auto_tanpa_gemini_pakai_hashing():
+    emb = buat_embedder(settings_uji(rag_embedding_backend="auto", gemini_api_key=""))
+    assert emb.nama == "hashing"
+
+
+def test_tanya_fallback_saat_embedder_error_runtime():
+    class EmbedderGagalSaatQuery:
+        nama = "mock_gagal"
+
+        def __init__(self):
+            self._base = HashingEmbedder()
+            self._dipanggil = 0
+
+        def embed(self, teks_list):
+            self._dipanggil += 1
+            if self._dipanggil > 1:
+                raise RuntimeError("429 quota exceeded")
+            return self._base.embed(teks_list)
+
+    layanan = LayananRAG(settings_uji(rag_vector_backend="numpy", rag_embedding_backend="hashing"))
+    layanan._embedder = EmbedderGagalSaatQuery()
+    layanan.reindex(layanan._chunks)
+
+    resp = layanan.tanya(PermintaanRAG(pertanyaan="Berapa komisi teknisi untuk coating?"))
+    assert resp.sumber != "out_of_context"
+    assert resp.backend_embedding == "hashing"
+    assert len(resp.konteks) > 0
+
+
+def test_pertanyaan_operasional_v2_tidak_ditolak():
+    layanan = LayananRAG(settings_uji(rag_vector_backend="numpy", rag_embedding_backend="hashing"))
+    for q in [
+        "Bagaimana aturan absensi staf harian?",
+        "Apa saja kategori perawatan yang tersedia?",
+        "Bagaimana cara kerja pengingat 6 bulan?",
+        "Kapan jadwal dianggap bentrok?",
+        "Bagaimana alur klaim tugas open pool?",
+    ]:
+        resp = layanan.tanya(PermintaanRAG(pertanyaan=q))
+        assert resp.sumber != "out_of_context", f"Pertanyaan V2 ditolak: {q}"
+        assert len(resp.konteks) > 0
+
+
+def test_settings_muat_env_dari_direktori_lain(monkeypatch, tmp_path):
+    # Pastikan config membaca .env dari RAIZ walaupun CWD berada di luar ai/api_forecasting
+    monkeypatch.chdir(tmp_path)
+    env_files = Settings.model_config.get("env_file")
+    assert RAIZ / ".env" in env_files

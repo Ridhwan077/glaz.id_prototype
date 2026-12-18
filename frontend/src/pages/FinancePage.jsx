@@ -475,7 +475,7 @@ export default function FinancePage() {
     { header: 'Jenis Transaksi', value: (r) => (r.type === 'CASH_IN' ? 'Uang Masuk' : 'Uang Keluar') },
     { header: 'Kategori', value: (r) => r.category || 'Operasional' },
     { header: 'Deskripsi', key: 'description' },
-    { header: 'Ref. Booking', value: (r) => (r.bookingId ? `#${r.bookingId} (${r.customerName || '-'})` : '-') },
+    { header: 'Pelanggan (Ref. Booking)', value: (r) => (r.bookingId ? r.customerName || 'Booking' : '-') },
     { header: 'Nominal', value: (r) => rupiah(r.amount) },
     { header: 'Dicatat Oleh', value: (r) => r.recordedByName || 'Sistem' },
   ];
@@ -792,9 +792,7 @@ export default function FinancePage() {
                       </td>
                       <td className="py-3.5 px-6 text-text-secondary">
                         {tx.bookingId ? (
-                          <span>
-                            Booking #{tx.bookingId} ({tx.customerName})
-                          </span>
+                          <span>{tx.customerName || 'Booking'}</span>
                         ) : (
                           <span className="text-text-muted">-</span>
                         )}

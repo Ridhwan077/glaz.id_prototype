@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { dashboardAPI, financeAPI, bookingLinkAPI, bookingRequestAPI, serviceAPI, staffAPI, appSettingAPI } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { numberSetting } from '../utils/bookingHelpers';
 import LicensePlate from '../components/ui/LicensePlate';
@@ -31,6 +32,7 @@ import Input from '../components/ui/Input';
 import { useToast } from '../components/ui/Toast';
 
 export default function Dashboard() {
+  const { user } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
@@ -278,7 +280,7 @@ export default function Dashboard() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl lg:text-3xl font-heading font-bold text-text-primary tracking-tight">
-            {greeting || 'Halo, Jovanca & Deandre'}
+            {user?.fullName ? `Halo, ${user.fullName}` : greeting || 'Halo'}
           </h1>
           <div className="flex items-center gap-2 mt-1.5 text-xs font-label text-text-secondary">
             <CalendarIcon className="w-3.5 h-3.5 opacity-70" />
