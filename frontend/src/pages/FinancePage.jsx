@@ -417,7 +417,8 @@ export default function FinancePage() {
     (w) =>
       w?.tingkat !== 'info' &&
       w?.kode !== 'PENDAPATAN_BELUM_DIUJI' &&
-      w?.kode !== 'PARAMETER_DARI_PROXY'
+      w?.kode !== 'PARAMETER_DARI_PROXY' &&
+      w?.kode !== 'MINGGU_SEPI'
   );
   const aiDaily = aiData?.daily_estimate || aiData?.dailyEstimate || null;
   const aiSummary = aiData?.ringkasan || null;
