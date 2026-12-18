@@ -96,6 +96,61 @@ public class AiForecastClientService {
     }
 
     /**
+     * Send RAG question + optional forecast & actual financial context to FastAPI POST /v1/rag/ask.
+     */
+    public RagAskResponse askRag(RagAskRequest request, Map<String, Object> financialContext) {
+        String periodeLabel = extractPeriodLabel(financialContext);
+
+        if (properties.isMockEnabled()) {
+            log.info("AI mock mode enabled; returning simulated RagAskResponse");
+            return buildMockRagResponse(request, financialContext, periodeLabel);
+        }
+
+        String targetUrl = properties.buildUrl("/v1/rag/ask");
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("pertanyaan", request.getPertanyaan() != null ? request.getPertanyaan().trim() : "");
+        payload.put("top_k", request.getTopK() != null ? request.getTopK() : 4);
+        payload.put("hasil_prakiraan",
+                !Boolean.FALSE.equals(request.getIncludeForecast()) ? request.getHasilPrakiraan() : null);
+        payload.put("konteks_keuangan", financialContext);
+
+        try {
+            RestClient.RequestBodySpec spec = aiRestClient.post()
+                    .uri(targetUrl)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON);
+
+            String effectiveKey = properties.getEffectiveApiKey();
+            if (!effectiveKey.isEmpty()) {
+                spec.header("X-API-Key", effectiveKey);
+            }
+
+            RagAskResponse response = spec.body(payload)
+                    .retrieve()
+                    .body(RagAskResponse.class);
+
+            if (response == null) {
+                throw new AiServiceException("Layanan RAG AI mengembalikan respons kosong dari " + targetUrl);
+            }
+            response.setKeuanganIncluded(financialContext != null);
+            response.setPeriodeKeuangan(periodeLabel);
+            return response;
+        } catch (HttpClientErrorException ex) {
+            log.warn("FastAPI RAG menolak request ({}) di {}: {}", ex.getStatusCode(), targetUrl, ex.getResponseBodyAsString());
+            throw new AiServiceException(
+                    "Layanan RAG AI menolak request (HTTP " + ex.getStatusCode().value() + "): " + ex.getResponseBodyAsString(),
+                    ex
+            );
+        } catch (RestClientException ex) {
+            log.error("Gagal menghubungi layanan RAG AI di {}: {}", targetUrl, ex.getMessage());
+            throw new AiServiceException(
+                    "Gagal terhubung ke layanan RAG AI di " + targetUrl + ": " + ex.getMessage(),
+                    ex
+            );
+        }
+    }
+
+    /**
      * Proxy GET /v1/model-info from FastAPI (model metadata, features, LLM status).
      */
     @SuppressWarnings("unchecked")
@@ -178,6 +233,56 @@ public class AiForecastClientService {
         } catch (Exception e) {
             log.warn("Gagal menyimpan audit log ke forecast_logs: {}", e.getMessage());
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private String extractPeriodLabel(Map<String, Object> financialContext) {
+        if (financialContext == null) {
+            return null;
+        }
+        Object p = financialContext.get("periode_aktif");
+        if (p instanceof Map<?, ?> map && map.get("label") != null) {
+            return String.valueOf(map.get("label"));
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private RagAskResponse buildMockRagResponse(RagAskRequest request, Map<String, Object> financialContext, String periodeLabel) {
+        String q = request.getPertanyaan() != null ? request.getPertanyaan().toLowerCase() : "";
+        boolean ood = q.contains("resep") || q.contains("nasi goreng") || q.contains("presiden") || q.contains("bitcoin") || q.contains("cuaca");
+        if (ood) {
+            return RagAskResponse.builder()
+                    .jawaban("Mohon maaf, saya adalah asisten khusus operasional, keuangan studio, KPI, dan prakiraan booking untuk bengkel GLAZ.ID Auto Care.")
+                    .sumber("out_of_context")
+                    .modelLlm(null)
+                    .backendVektor("mock")
+                    .backendEmbedding("mock")
+                    .konteks(List.of())
+                    .keuanganIncluded(financialContext != null)
+                    .periodeKeuangan(periodeLabel)
+                    .build();
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append("[Mode Mock Backend] ");
+        if (financialContext != null && financialContext.get("ringkasan_bulan_aktif") instanceof Map<?, ?> bulan) {
+            sb.append("Pada periode ").append(periodeLabel != null ? periodeLabel : "aktif")
+                    .append(" tercatat pemasukan Rp ").append(bulan.get("total_pemasukan_idr"))
+                    .append(", pengeluaran Rp ").append(bulan.get("total_pengeluaran_idr"))
+                    .append(", dan net cash flow Rp ").append(bulan.get("net_cash_flow_idr")).append(".");
+        } else {
+            sb.append("Simulasi jawaban asisten operasional GLAZ.ID.");
+        }
+        return RagAskResponse.builder()
+                .jawaban(sb.toString())
+                .sumber("retrieval_only")
+                .modelLlm(null)
+                .backendVektor("mock")
+                .backendEmbedding("mock")
+                .konteks(List.of())
+                .keuanganIncluded(financialContext != null)
+                .periodeKeuangan(periodeLabel)
+                .build();
     }
 
     private ForecastResponse buildMockResponse(ForecastRequest request, boolean includeSummary) {

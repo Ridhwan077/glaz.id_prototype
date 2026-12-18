@@ -2,7 +2,7 @@
 ditambah objek `ringkasan` pada response API."""
 from datetime import date
 from enum import Enum
-from typing import Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -148,11 +148,19 @@ class ResponsPrakiraan(HasilPrakiraan):
 
 # ----------------------------------------------------------------- RAG
 class PermintaanRAG(BaseModel):
-    pertanyaan: str = Field(min_length=3, max_length=1000, description="Pertanyaan bisnis, KPI, atau konteks prakiraan")
+    pertanyaan: str = Field(
+        min_length=3,
+        max_length=1000,
+        description="Pertanyaan bisnis, KPI, keuangan aktual, atau konteks prakiraan",
+    )
     top_k: Optional[int] = Field(default=None, ge=1, le=10, description="Jumlah potongan dokumen yang diambil")
     hasil_prakiraan: Optional[HasilPrakiraan] = Field(
         default=None,
         description="Opsional: lampirkan hasil prakiraan agar jawaban RAG sesuai kondisi minggu target",
+    )
+    konteks_keuangan: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Opsional: ringkasan catatan keuangan & operasional aktual GLAZ.ID dari backend (tanpa PII)",
     )
 
 

@@ -34,6 +34,13 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     long countByBookingDateAndLocation(LocalDate date, Booking.BookingLocation location);
 
+    long countByStatus(Booking.BookingStatus status);
+
+    @Query("SELECT b.servicePackage.name, COUNT(b), COALESCE(SUM(b.totalPrice), 0.0) " +
+           "FROM Booking b WHERE b.status = com.glazid.entity.Booking.BookingStatus.DONE " +
+           "GROUP BY b.servicePackage.name ORDER BY COALESCE(SUM(b.totalPrice), 0.0) DESC")
+    List<Object[]> findDoneServiceSummary();
+
     List<Booking> findByBookingDateAndStatus(LocalDate date, Booking.BookingStatus status);
 
     List<Booking> findByBookingDateBetweenOrderByBookingDateAscStartTimeAsc(LocalDate start, LocalDate end);

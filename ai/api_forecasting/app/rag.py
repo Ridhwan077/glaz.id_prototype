@@ -14,7 +14,7 @@ import re
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Protocol, Tuple
+from typing import Any, Callable, Dict, List, Optional, Protocol, Tuple
 
 import numpy as np
 from pydantic import BaseModel, Field
@@ -60,44 +60,61 @@ GAYA BAHASA USAHA GLAZ.ID:
 - Format angka Rupiah memakai standar Indonesia (contoh: Rp 50.000, Rp 14,2 juta).
 
 ATURAN KETAT:
-1. Dasarkan jawaban HANYA pada KONTEKS DOKUMEN dan DATA PRAKIRAAN (jika dilampirkan).
-2. Jangan mengarang tarif, rumus komisi, metrik KPI, atau angka prakiraan di luar konteks.
-3. Jika informasi belum tersedia di konteks, sampaikan terus terang di `ringkasan_jawaban` tanpa menebak.
-4. Jika pertanyaan di luar cakupan usaha bengkel auto-care, KPI, atau prakiraan booking GLAZ.ID (mis. politik, resep, coding umum, cuaca, hiburan), tolak dengan sopan dan arahkan kembali ke topik usaha GLAZ.ID, dengan `tindak_lanjut: []` dan `acuan_sumber: []`.
-5. Jawab sesuai skema JSON yang diminta (`ringkasan_jawaban`, `tindak_lanjut`, `acuan_sumber`).
+1. Dasarkan jawaban HANYA pada KONTEKS DOKUMEN, DATA KEUANGAN AKTUAL (jika dilampirkan), dan DATA PRAKIRAAN (jika dilampirkan).
+2. Jangan mengarang tarif, rumus komisi, metrik KPI, angka keuangan, atau angka prakiraan di luar konteks.
+3. Jika menjawab pertanyaan keuangan (pemasukan, pengeluaran, net cash flow, layanan terlaris, payout teknisi, pipeline reminder, atau tren bulanan), bedakan secara jelas antara periode bulan aktif dan keseluruhan rekam tercatat (`keseluruhan_rekam_kas`), dan salin angka dari DATA KEUANGAN AKTUAL tanpa mengubah nilainya.
+4. Jika informasi belum tersedia di konteks, sampaikan terus terang di `ringkasan_jawaban` tanpa menebak.
+5. Jika pertanyaan di luar cakupan usaha bengkel auto-care, keuangan bengkel, KPI, atau prakiraan booking GLAZ.ID (mis. politik, resep, coding umum, cuaca, hiburan), tolak dengan sopan dan arahkan kembali ke topik usaha GLAZ.ID, dengan `tindak_lanjut: []` dan `acuan_sumber: []`.
+6. Jawab sesuai skema JSON yang diminta (`ringkasan_jawaban`, `tindak_lanjut`, `acuan_sumber`).
 """
 
 PESAN_PENOLAKAN_SOPAN = (
-    "Mohon maaf, saya adalah asisten khusus operasional, KPI, dan prakiraan booking untuk bengkel GLAZ.ID Auto Care. "
+    "Mohon maaf, saya adalah asisten khusus operasional, keuangan studio, KPI, dan prakiraan booking untuk bengkel GLAZ.ID Auto Care. "
     "Pertanyaan Anda berada di luar cakupan usaha kami, sehingga saya belum dapat membantu menjawabnya. "
-    "Silakan ajukan pertanyaan seputar layanan bengkel, tarif teknisi, KPI dasbor, atau prakiraan booking mingguan GLAZ.ID."
+    "Silakan ajukan pertanyaan seputar laporan kas, layanan bengkel, tarif teknisi, KPI dasbor, atau prakiraan booking mingguan GLAZ.ID."
 )
 
 KATA_KUNCI_USAHA = {
-    "glaz", "booking", "bookings", "bengkel", "studio", "workshop", "home service",
+    "glaz", "glazid", "booking", "bookings", "bengkel", "studio", "workshop", "home service",
     "coating", "ppf", "wrapping", "two-tone", "window film", "tint", "detailing", "polish", "poles", "cuci",
-    "maintenance", "wash", "servis", "warranty", "repair", "kendaraan", "mobil", "garasi", "ukuran",
-    "teknisi", "staf", "staff", "pegawai", "detailer", "pemilik", "owner", "jovanca", "deandre",
-    "absensi", "kehadiran", "hadir", "check-in", "check-out", "jadwal", "bentrok",
-    "open pool", "ambil tugas", "klaim", "pengingat", "reminder", "tautan", "konfirmasi",
-    "komisi", "upah", "uang jalan", "jarak", "pelanggan", "customer",
-    "paket", "kategori", "layanan", "perawatan", "pricelist", "harga", "tarif", "biaya",
-    "pendapatan", "omzet", "revenue", "buku kas", "kas", "pemasukan", "pengeluaran", "transaksi",
-    "kpi", "dasbor", "avg_order_value", "final_price", "service_price", "travel_fee",
-    "prakiraan", "forecast", "prediksi", "rentang", "keyakinan", "wape", "mae",
-    "hgb", "ridge", "roll4", "minggu sepi", "minggu_sepi", "lebaran", "libur",
+    "maintenance", "wash", "servis", "service", "services", "warranty", "repair", "kendaraan", "mobil", "car", "cars", "vehicle", "garasi", "ukuran",
+    "teknisi", "staf", "staff", "pegawai", "detailer", "mechanic", "technician", "technicians", "pemilik", "owner", "jovanca", "deandre",
+    "absensi", "kehadiran", "attendance", "hadir", "check-in", "check-out", "jadwal", "schedule", "bentrok",
+    "open pool", "ambil tugas", "klaim", "pengingat", "reminder", "reminders", "tautan", "konfirmasi",
+    "komisi", "commission", "upah", "wage", "salary", "uang jalan", "jarak", "pelanggan", "customer", "payout", "payouts",
+    "paket", "package", "kategori", "layanan", "perawatan", "pricelist", "harga", "price", "tarif", "biaya", "cost", "costs",
+    "pendapatan", "omzet", "omset", "revenue", "income", "sales", "buku kas", "kas", "cash", "pemasukan", "pengeluaran", "expense", "expenses", "spending", "transaksi", "transactions",
+    "keuangan", "finansial", "finance", "financial", "uang", "duit", "saldo", "arus kas", "cash in", "cash out", "cash flow", "cashflow",
+    "net", "surplus", "defisit", "rugi", "untung", "profit", "margin", "beban", "laba", "bersih", "kotor", "selisih",
+    "operasional", "chemical", "logistik", "terlaris", "laris", "favorit", "top", "best", "popular", "tren", "trend", "trends", "proyeksi", "projection",
+    "kinerja", "performa", "performance", "evaluasi", "insight", "summary", "ringkasan", "overview", "report", "laporan", "rekapan", "statistik",
+    "bulan", "bulanan", "month", "monthly", "minggu", "mingguan", "week", "weekly", "tahun", "tahunan", "year", "yearly", "hari", "harian", "daily", "periode", "period",
+    "this month", "last month", "this week", "next week", "bulan ini", "bulan lalu", "minggu ini", "minggu depan", "tahun ini", "all time", "overall", "sepanjang", "keseluruhan",
+    "januari", "februari", "maret", "april", "mei", "juni", "juli", "agustus", "september", "oktober", "november", "desember",
+    "jan", "feb", "mar", "apr", "may", "jun", "jul", "agu", "aug", "sep", "okt", "oct", "nov", "des", "dec",
+    "pipeline", "jatuh tempo", "rekap", "catatan", "rekam", "records", "history", "nominal", "rupiah", "idr", "rp",
+    "kpi", "dasbor", "dashboard", "avg_order_value", "aov", "average", "final_price", "service_price", "travel_fee",
+    "prakiraan", "forecast", "prediksi", "predict", "rentang", "keyakinan", "wape", "mae",
+    "hgb", "ridge", "roll4", "minggu sepi", "minggu_sepi", "lebaran", "libur", "holiday",
     "peringatan", "katalog", "antrean", "fifo", "waiting list", "reschedule",
-    "done", "cancel", "cancelled", "tutup buku", "kalender", "kasir", "laba",
+    "done", "cancel", "cancelled", "tutup buku", "kalender", "kasir",
 }
 
 
 KATA_KUNCI_LUAR_USAHA = {
-    "cuaca", "hujan", "suhu", "iklim", "gempa", "bitcoin", "ethereum", "kripto", "crypto",
-    "saham", "forex", "inflasi", "suku bunga", "presiden", "menteri", "pemilu", "politik",
-    "piala dunia", "fifa", "sepak bola", "resep", "masak", "nasi goreng", "film", "horor",
-    "musik", "lagu", "meretas", "hack", "wifi", "relativitas", "einstein", "cabai",
-    "menanam", "terjemahkan", "bahasa jepang", "bahasa inggris", "python", "javascript",
-    "array", "algoritma",
+    "cuaca", "weather", "hujan", "suhu", "iklim", "gempa", "bitcoin", "ethereum", "kripto", "crypto",
+    "saham", "stocks", "forex", "inflasi", "suku bunga", "presiden", "president", "menteri", "pemilu", "politik", "politics",
+    "piala dunia", "fifa", "sepak bola", "resep", "recipe", "masak", "nasi goreng", "film", "movie", "horor",
+    "musik", "lagu", "song", "meretas", "hack", "wifi", "relativitas", "einstein", "cabai",
+    "menanam", "terjemahkan", "translate", "bahasa jepang", "bahasa inggris", "python", "javascript",
+    "array", "algoritma", "algorithm", "capital of", "tell me a joke", "joke", "jokes",
+}
+
+KATA_TANYA_KONTEKSTUAL = {
+    "bagaimana", "gimana", "kenapa", "mengapa", "jelaskan", "ringkas", "rangkum", "rangkuman", "banding", "perbandingan",
+    "rekomendasi", "saran", "strategi", "kondisi", "kesehatan", "angka", "data",
+    "total", "berapa", "tertinggi", "terendah", "terbesar", "terkecil", "terbanyak", "naik", "turun",
+    "summarize", "compare", "breakdown", "highest", "lowest", "growth", "status", "how much", "how many", "what happened",
 }
 
 
@@ -106,10 +123,9 @@ def cek_di_luar_konteks(
     hasil_cari: List[Tuple[DokumenChunk, float]],
     memiliki_prakiraan: bool = False,
     ambang_skor: float = 0.45,
+    memiliki_keuangan: bool = False,
 ) -> bool:
     """Deteksi apakah pertanyaan berada di luar konteks usaha GLAZ.ID."""
-    if memiliki_prakiraan:
-        return False
     teks = pertanyaan.lower()
     kata_tunggal = set(re.findall(r"[a-z0-9_]+", teks))
     if any(
@@ -123,6 +139,13 @@ def cek_di_luar_konteks(
     )
     if cocok_kata:
         return False
+    if memiliki_prakiraan or memiliki_keuangan:
+        cocok_tanya_data = any(
+            (kw in teks) if (" " in kw or "-" in kw) else (kw in kata_tunggal)
+            for kw in KATA_TANYA_KONTEKSTUAL
+        )
+        if cocok_tanya_data:
+            return False
     skor_teratas = hasil_cari[0][1] if hasil_cari else 0.0
     return skor_teratas < ambang_skor
 
@@ -150,11 +173,23 @@ Keluaran JSON:
   "acuan_sumber": ["katalog_peringatan.json", "kpi_definitions.md"]
 }
 
-CONTOH 3 (Di Luar Konteks Usaha):
+CONTOH 3 (Insight Data Keuangan Aktual):
+Pertanyaan: Bagaimana ringkasan pemasukan, pengeluaran, dan layanan terlaris bulan ini?
+Keluaran JSON:
+{
+  "ringkasan_jawaban": "Pada periode aktif Dec 2026 tercatat pemasukan Rp 14.500.000, pengeluaran Rp 2.150.000, sehingga net cash flow Rp 12.350.000 dengan total payout teknisi Rp 1.850.000. Layanan penyumbang pendapatan terbesar bulan ini adalah Coating Plus (3 unit, Rp 9.900.000).",
+  "tindak_lanjut": [
+    "Pantau kategori pengeluaran terbesar agar margin kas tetap terjaga menjelang akhir bulan.",
+    "Tindak lanjuti reminder maintenance yang jatuh tempo dalam 30 hari ke depan sebagai peluang order berulang."
+  ],
+  "acuan_sumber": ["DATA KEUANGAN AKTUAL GLAZ.ID", "kpi_definitions.md"]
+}
+
+CONTOH 4 (Di Luar Konteks Usaha):
 Pertanyaan: Siapa pemenang Piala Dunia atau bagaimana resep nasi goreng?
 Keluaran JSON:
 {
-  "ringkasan_jawaban": "Mohon maaf, saya adalah asisten khusus operasional, KPI, dan prakiraan booking untuk bengkel GLAZ.ID Auto Care. Pertanyaan Anda berada di luar cakupan usaha kami, sehingga saya belum dapat membantu menjawabnya.",
+  "ringkasan_jawaban": "Mohon maaf, saya adalah asisten khusus operasional, keuangan studio, KPI, dan prakiraan booking untuk bengkel GLAZ.ID Auto Care. Pertanyaan Anda berada di luar cakupan usaha kami, sehingga saya belum dapat membantu menjawabnya.",
   "tindak_lanjut": [],
   "acuan_sumber": []
 }"""
@@ -168,7 +203,7 @@ PERTANYAAN PENGGUNA:
 
 KONTEKS DOKUMEN:
 {blok_dok}
-{blok_prakiraan}
+{blok_keuangan}{blok_prakiraan}
 Berikan jawaban dalam JSON sesuai skema dengan gaya bahasa usaha GLAZ.ID."""
 
 
@@ -567,10 +602,21 @@ class LayananRAG:
         return len(self._chunks)
 
     def _bangun_prompt(
-        self, pertanyaan: str, konteks: List[DokumenChunk], payload_prakiraan: Optional[Dict]
+        self,
+        pertanyaan: str,
+        konteks: List[DokumenChunk],
+        payload_prakiraan: Optional[Dict],
+        konteks_keuangan: Optional[Dict[str, Any]] = None,
     ) -> str:
         blok_dok = "\n\n".join(
             f"[{i + 1}] ({c.sumber} — {c.judul})\n{c.teks}" for i, c in enumerate(konteks)
+        )
+        blok_keuangan = (
+            "\nDATA KEUANGAN AKTUAL GLAZ.ID:\n"
+            + json.dumps(konteks_keuangan, ensure_ascii=False, indent=2)
+            + "\n"
+            if konteks_keuangan is not None
+            else ""
         )
         blok_prakiraan = (
             "\nDATA PRAKIRAAN:\n" + json.dumps(payload_prakiraan, ensure_ascii=False, indent=2) + "\n"
@@ -581,6 +627,7 @@ class LayananRAG:
             few_shot=RAG_FEW_SHOT_EXAMPLES,
             pertanyaan=pertanyaan,
             blok_dok=blok_dok or "(tidak ada dokumen relevan)",
+            blok_keuangan=blok_keuangan,
             blok_prakiraan=blok_prakiraan,
         )
 
@@ -626,7 +673,57 @@ class LayananRAG:
         except Exception:
             return teks
 
-    def _fallback_retrieval(self, konteks: List[DokumenChunk]) -> str:
+    @staticmethod
+    def _rp(val: Any) -> str:
+        try:
+            angka = int(round(float(val or 0)))
+        except (TypeError, ValueError):
+            angka = 0
+        return "Rp " + f"{angka:,}".replace(",", ".")
+
+    def _fallback_retrieval(
+        self,
+        konteks: List[DokumenChunk],
+        konteks_keuangan: Optional[Dict[str, Any]] = None,
+        payload_prakiraan: Optional[Dict] = None,
+    ) -> str:
+        if konteks_keuangan:
+            periode = (konteks_keuangan.get("periode_aktif") or {}).get("label") or "periode aktif"
+            bulan = konteks_keuangan.get("ringkasan_bulan_aktif") or {}
+            semua = konteks_keuangan.get("keseluruhan_rekam_kas") or {}
+            baris = [
+                f"Ringkasan langsung catatan keuangan GLAZ.ID ({periode}, mode tanpa LLM):",
+                f"Bulan {periode}: Pemasukan {self._rp(bulan.get('total_pemasukan_idr'))}, "
+                f"Pengeluaran {self._rp(bulan.get('total_pengeluaran_idr'))}, "
+                f"Net Cash Flow {self._rp(bulan.get('net_cash_flow_idr'))}, "
+                f"Payout Teknisi {self._rp(bulan.get('total_payout_teknisi_idr'))} "
+                f"({int(bulan.get('jumlah_booking_selesai') or 0)} booking selesai).",
+            ]
+            if semua:
+                baris.append(
+                    f"Keseluruhan rekam kas ({semua.get('rentang_tanggal') or '-'}): "
+                    f"Pemasukan {self._rp(semua.get('total_pemasukan_idr'))}, "
+                    f"Pengeluaran {self._rp(semua.get('total_pengeluaran_idr'))}, "
+                    f"Net {self._rp(semua.get('net_cash_flow_idr'))}."
+                )
+            top_layanan = konteks_keuangan.get("rincian_layanan_bulan_aktif") or semua.get("top_layanan_keseluruhan") or []
+            if top_layanan:
+                top = top_layanan[0]
+                nama_svc = top.get("serviceName") or top.get("layanan") or "-"
+                unit_svc = top.get("bookingCount") or top.get("jumlah_booking") or 0
+                rev_svc = top.get("totalRevenue") or top.get("total_pendapatan_idr") or 0
+                baris.append(f"Layanan tertinggi: {nama_svc} ({unit_svc} unit, {self._rp(rev_svc)}).")
+            if payload_prakiraan and payload_prakiraan.get("predicted_bookings") is not None:
+                baris.append(
+                    f"Prakiraan minggu {payload_prakiraan.get('minggu_target', {}).get('tampil', '')}: "
+                    f"~{payload_prakiraan.get('predicted_bookings')} booking "
+                    f"(keyakinan {payload_prakiraan.get('tingkat_keyakinan')})."
+                )
+            if konteks:
+                acuan = ", ".join(dict.fromkeys(c.sumber for c in konteks[:2]))
+                baris.append(f"Acuan dokumen: {acuan}")
+            return "\n\n".join(baris)
+
         if not konteks:
             return "Belum ada dokumen relevan yang ditemukan di basis pengetahuan."
         ringkas = " | ".join(f"[{c.sumber}: {c.judul}] {c.teks[:220]}..." for c in konteks[:2])
@@ -643,7 +740,12 @@ class LayananRAG:
             q_vec = self._embedder.embed([req.pertanyaan])[0]
         hasil_cari = self._store.cari(q_vec, top_k=top_k)
 
-        if cek_di_luar_konteks(req.pertanyaan, hasil_cari, memiliki_prakiraan=req.hasil_prakiraan is not None):
+        if cek_di_luar_konteks(
+            req.pertanyaan,
+            hasil_cari,
+            memiliki_prakiraan=req.hasil_prakiraan is not None,
+            memiliki_keuangan=req.konteks_keuangan is not None,
+        ):
             return ResponsRAG(
                 jawaban=PESAN_PENOLAKAN_SOPAN,
                 sumber="out_of_context",
@@ -660,7 +762,12 @@ class LayananRAG:
             if req.hasil_prakiraan is not None and req.hasil_prakiraan.status == "ok"
             else None
         )
-        prompt = self._bangun_prompt(req.pertanyaan, chunks_terpilih, payload_prakiraan)
+        prompt = self._bangun_prompt(
+            req.pertanyaan,
+            chunks_terpilih,
+            payload_prakiraan,
+            konteks_keuangan=req.konteks_keuangan,
+        )
 
         sumber_gen = "retrieval_only"
         model_llm = None
@@ -686,7 +793,11 @@ class LayananRAG:
                 log.warning("Ollama RAG gagal, fallback ke retrieval_only: %s", e)
 
         if not jawaban:
-            jawaban = self._fallback_retrieval(chunks_terpilih)
+            jawaban = self._fallback_retrieval(
+                chunks_terpilih,
+                konteks_keuangan=req.konteks_keuangan,
+                payload_prakiraan=payload_prakiraan,
+            )
             sumber_gen = "retrieval_only"
             model_llm = None
 
