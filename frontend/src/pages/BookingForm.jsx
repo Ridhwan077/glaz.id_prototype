@@ -110,7 +110,7 @@ export default function BookingForm() {
     notes: '',
   });
 
-  const skipInitialEditDurationRef = useRef(Boolean(editId));
+  const loadedEditPackageIdRef = useRef(null);
 
   // Load initial dropdowns
   useEffect(() => {
@@ -149,6 +149,7 @@ export default function BookingForm() {
           if (b.location === 'HOME_SERVICE' && b.travelFee != null && Number(b.travelFee) !== autoFee) {
             setTravelFeeManual(true);
           }
+          loadedEditPackageIdRef.current = b.packageId != null ? Number(b.packageId) : null;
           setFormData((prev) => ({
             ...prev,
             customerId: b.customerId,
@@ -248,12 +249,16 @@ export default function BookingForm() {
     }
 
     const price = selectedPkg.prices?.[size] || 0;
-    const keepSavedDuration = skipInitialEditDurationRef.current;
-    skipInitialEditDurationRef.current = false;
+    const isSameLoadedEditPackage =
+      loadedEditPackageIdRef.current !== null &&
+      Number(formData.packageId) === loadedEditPackageIdRef.current;
+    if (!isSameLoadedEditPackage) {
+      loadedEditPackageIdRef.current = null;
+    }
     setFormData((prev) => ({
       ...prev,
       standardPrice: price,
-      estimatedDurationHours: keepSavedDuration
+      estimatedDurationHours: isSameLoadedEditPackage
         ? prev.estimatedDurationHours
         : selectedPkg.estimatedDurationHours || prev.estimatedDurationHours,
     }));
