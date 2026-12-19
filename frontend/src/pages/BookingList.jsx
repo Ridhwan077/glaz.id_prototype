@@ -613,8 +613,9 @@ export default function BookingList() {
 
                           <button
                             onClick={() => navigate(`/booking/${b.id}/edit`)}
-                            className="p-1.5 rounded bg-card-bg border border-border hover:border-border-light text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
-                            title="Edit Booking"
+                            disabled={b.status === 'DONE'}
+                            className="p-1.5 rounded bg-card-bg border border-border hover:border-border-light text-text-secondary hover:text-text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-border"
+                            title={b.status === 'DONE' ? 'Booking selesai tidak dapat diedit' : 'Edit Booking'}
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
