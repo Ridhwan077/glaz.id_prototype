@@ -1,6 +1,5 @@
 package com.glazid.service;
 
-import com.glazid.dto.PackagePriceDto;
 import com.glazid.dto.ServiceCategoryDto;
 import com.glazid.dto.ServicePackageDto;
 import com.glazid.dto.ServicePackageRequest;
@@ -187,9 +186,25 @@ public class ServicePackageService {
             return request.getMaintenanceIntervalDays();
         }
         if (request.getMaintenanceInterval() != null && !request.getMaintenanceInterval().isBlank()) {
-            String digits = request.getMaintenanceInterval().replaceAll("[^0-9]", "");
-            if (!digits.isEmpty()) {
-                return Integer.parseInt(digits);
+            String raw = request.getMaintenanceInterval().trim().toLowerCase();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)").matcher(raw);
+            if (!m.find()) {
+                return null;
+            }
+            try {
+                int num = Integer.parseInt(m.group(1));
+                if (raw.contains("tahun")) {
+                    return num * 365;
+                }
+                if (raw.contains("bulan")) {
+                    return num * 30;
+                }
+                if (raw.contains("minggu")) {
+                    return num * 7;
+                }
+                return num;
+            } catch (NumberFormatException ignored) {
+                throw new IllegalArgumentException("Format interval maintenance tidak valid: " + request.getMaintenanceInterval());
             }
         }
         return null;

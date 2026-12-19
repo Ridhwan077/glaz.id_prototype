@@ -53,7 +53,7 @@ public class DashboardController {
         }
 
         if (targetStaffId == null) {
-            targetStaffId = 1L;
+            throw new IllegalArgumentException("Parameter staffId wajib diisi untuk akun tanpa profil staf");
         }
 
         return ResponseEntity.ok(dashboardService.getStaffDashboard(targetStaffId, date));

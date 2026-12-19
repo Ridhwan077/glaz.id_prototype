@@ -79,8 +79,23 @@ public class AppSettingService {
         AppSetting setting = appSettingRepository.findBySettingKey(key)
                 .orElseGet(() -> AppSetting.builder().settingKey(key).build());
 
+        String trimmedValue = request.getSettingValue().trim();
+        if (KEY_BASE_PAY.equals(key) || KEY_TRAVEL_RATE.equals(key) || KEY_FREE_KM.equals(key) || KEY_COMMISSION_RATE.equals(key)) {
+            double parsed;
+            try {
+                parsed = Double.parseDouble(trimmedValue);
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("Nilai untuk " + key + " harus berupa angka yang valid");
+            }
+            if (!Double.isFinite(parsed) || parsed < 0) {
+                throw new IllegalArgumentException("Nilai untuk " + key + " tidak boleh negatif");
+            }
+            if (KEY_COMMISSION_RATE.equals(key) && parsed > 100.0) {
+                throw new IllegalArgumentException("Nilai komisi maksimal 100%");
+            }
+        }
         User updater = username != null ? userRepository.findByUsername(username).orElse(null) : null;
-        setting.setSettingValue(request.getSettingValue().trim());
+        setting.setSettingValue(trimmedValue);
         if (request.getDescription() != null) {
             setting.setDescription(request.getDescription());
         }

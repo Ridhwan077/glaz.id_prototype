@@ -41,9 +41,11 @@ public class StaffAttendanceService {
                 if (requestedStaffId != null && !requestedStaffId.equals(ownStaff.getId())) {
                     throw new AccessDeniedException("Anda tidak memiliki akses ke absensi staf lain");
                 }
-                if (from != null && to != null) {
+                if (from != null || to != null) {
+                    LocalDate effFrom = from != null ? from : LocalDate.of(1970, 1, 1);
+                    LocalDate effTo = to != null ? to : LocalDate.of(2999, 12, 31);
                     return attendanceRepository
-                            .findByStaffIdAndAttendanceDateBetweenOrderByAttendanceDateDesc(ownStaff.getId(), from, to)
+                            .findByStaffIdAndAttendanceDateBetweenOrderByAttendanceDateDesc(ownStaff.getId(), effFrom, effTo)
                             .stream()
                             .map(this::toDto)
                             .collect(Collectors.toList());
@@ -57,11 +59,13 @@ public class StaffAttendanceService {
             }
         }
 
-        if (from != null && to != null) {
+        if (from != null || to != null) {
+            LocalDate effFrom = from != null ? from : LocalDate.of(1970, 1, 1);
+            LocalDate effTo = to != null ? to : LocalDate.of(2999, 12, 31);
             List<StaffAttendance> range = requestedStaffId != null
                     ? attendanceRepository.findByStaffIdAndAttendanceDateBetweenOrderByAttendanceDateDesc(
-                            requestedStaffId, from, to)
-                    : attendanceRepository.findByAttendanceDateBetweenOrderByAttendanceDateDescCheckInAtAsc(from, to);
+                            requestedStaffId, effFrom, effTo)
+                    : attendanceRepository.findByAttendanceDateBetweenOrderByAttendanceDateDescCheckInAtAsc(effFrom, effTo);
             return range.stream().map(this::toDto).collect(Collectors.toList());
         }
 

@@ -3,6 +3,8 @@ package com.glazid.security;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -14,6 +16,7 @@ import java.util.function.Function;
 /**
  * Utility class for JWT token generation and validation.
  */
+@Slf4j
 @Component
 public class JwtUtil {
 
@@ -22,6 +25,13 @@ public class JwtUtil {
 
     @Value("${app.jwt.expiration}")
     private long expiration;
+
+    @PostConstruct
+    void warnIfDefaultSecret() {
+        if (secret == null || secret.contains("change-in-production") || secret.length() < 32) {
+            log.warn("JWT_SECRET menggunakan nilai default/pendek. Wajib atur JWT_SECRET unik >=32 karakter di produksi.");
+        }
+    }
 
     /**
      * Generate a JWT token for the given username and role.

@@ -1,6 +1,6 @@
 -- ============================================================================
--- GLAZ.ID Database Schema v2 (MySQL 8.0+ / MariaDB 10.4+ / XAMPP Compatible)
--- Based on: backend/Skema database markdown/SKEMA_DATABASE_GLAZ.md
+-- GLAZ.ID Database Schema v2 (MySQL 8.0+ / MariaDB 10.4+ / Aiven Compatible)
+-- Canonical schema for runtime entities (refer to backend/README.md for documentation)
 -- Customizations applied:
 --   - customers: PRIMARY KEY on `id`, UNIQUE on `phone`, `notes` kept, NO `source`
 --   - bookings: separated `service_price`, `distance_km`, `travel_fee`, `total_price`, `service_area`, `completed_at`
@@ -374,14 +374,14 @@ CREATE TABLE `booking_requests` (
 -- Initial Required Seed Data
 -- ============================================================================
 
--- Default Owner-Editable App Settings (Section 4.11)
+-- Default Owner-Editable App Settings
 INSERT INTO `app_settings` (`setting_key`, `setting_value`, `description`) VALUES
   ('base_pay_per_technician', '50000', 'Upah dasar tetap (Rp) per teknisi untuk setiap pekerjaan selesai'),
   ('travel_rate_per_km', '7000', 'Tarif uang jalan (Rp) per km di atas radius gratis'),
   ('free_km', '10', 'Radius gratis biaya perjalanan Home Service (km)'),
   ('commission_rate', '0.05', 'Persentase komisi per teknisi dari service_price (0.05 = 5%)');
 
--- 8 Real GLAZ.ID Service Categories (Section 4.5)
+-- 8 Real GLAZ.ID Service Categories
 INSERT INTO `service_categories` (`name`, `description`, `is_maintenance`, `is_active`) VALUES
   ('Coating & Full Packages', 'Paket coating dan perlindungan penuh kendaraan', 0, 1),
   ('Promo Coating / Package', 'Paket promo coating dan bundling layanan', 0, 1),

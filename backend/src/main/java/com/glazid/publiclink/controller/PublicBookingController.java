@@ -5,6 +5,7 @@ import com.glazid.publiclink.dto.PublicBookingSubmitRequest;
 import com.glazid.publiclink.dto.PublicBookingSubmitResponse;
 import com.glazid.publiclink.service.BookingLinkException;
 import com.glazid.publiclink.service.BookingLinkService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -30,7 +31,7 @@ public class PublicBookingController {
     @PostMapping("/bookings")
     public ResponseEntity<PublicBookingSubmitResponse> submitViaQueryToken(
             @RequestParam(name = "token", required = false) String token,
-            @RequestBody PublicBookingSubmitRequest request) {
+            @Valid @RequestBody PublicBookingSubmitRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(bookingLinkService.submitPublicBooking(token, request));
     }
@@ -49,7 +50,7 @@ public class PublicBookingController {
     @PostMapping("/booking-links/{token}/submit")
     public ResponseEntity<PublicBookingSubmitResponse> submitViaPathToken(
             @PathVariable String token,
-            @RequestBody PublicBookingSubmitRequest request) {
+            @Valid @RequestBody PublicBookingSubmitRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(bookingLinkService.submitPublicBooking(token, request));
     }

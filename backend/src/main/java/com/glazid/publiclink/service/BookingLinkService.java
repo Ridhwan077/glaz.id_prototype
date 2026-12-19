@@ -95,7 +95,7 @@ public class BookingLinkService {
      * Validate a public token before rendering the form.
      * If expired, deletes the token immediately from DB and rejects with 410 Gone.
      */
-    @Transactional
+    @Transactional(noRollbackFor = BookingLinkException.class)
     public PublicBookingLinkStatusDto getLinkStatus(String token) {
         BookingLink link = requireValidLink(token);
         LocalDateTime now = LocalDateTime.now();
@@ -124,7 +124,7 @@ public class BookingLinkService {
      * 1. Permanently deletes the token from `booking_links` so the link can never be accessed again.
      * 2. Saves the raw submission into `booking_requests` queue (NOT into `bookings` yet).
      */
-    @Transactional
+    @Transactional(noRollbackFor = BookingLinkException.class)
     public PublicBookingSubmitResponse submitPublicBooking(String token, PublicBookingSubmitRequest request) {
         BookingLink link = requireValidLink(token);
 
@@ -191,6 +191,9 @@ public class BookingLinkService {
         if (request.getPackageId() != null) {
             selectedPackage = servicePackageRepository.findById(request.getPackageId())
                     .orElseThrow(() -> new IllegalArgumentException("Paket layanan tidak ditemukan dengan ID: " + request.getPackageId()));
+            if (!Boolean.TRUE.equals(selectedPackage.getIsActive())) {
+                throw new IllegalArgumentException("Paket layanan yang dipilih sedang tidak aktif");
+            }
         }
 
         String normalizedPhone = PhoneNormalizer.normalize(request.getCustomerPhone());
@@ -335,6 +338,9 @@ public class BookingLinkService {
             try {
                 bookingStatus = Booking.BookingStatus.valueOf(request.getStatus().trim().toUpperCase());
             } catch (IllegalArgumentException ignored) {}
+        }
+        if (bookingStatus == Booking.BookingStatus.DONE) {
+            throw new IllegalArgumentException("Booking baru tidak dapat langsung dibuat dengan status DONE");
         }
 
         Double duration = request.getEstimatedDurationHours() != null && request.getEstimatedDurationHours() > 0

@@ -19,6 +19,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -45,7 +46,8 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         // Public endpoints
-                        .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/api/auth/login").permitAll()
+                        .requestMatchers("/api/auth/me").authenticated()
                         .requestMatchers("/api/public/**").permitAll()
                         .requestMatchers("/error").permitAll()
 
@@ -62,7 +64,6 @@ public class SecurityConfig {
                         .requestMatchers("/api/dashboard/owner").hasRole("OWNER")
                         .requestMatchers(HttpMethod.POST, "/api/services/**").hasRole("OWNER")
                         .requestMatchers(HttpMethod.PUT, "/api/services/**").hasRole("OWNER")
-                        .requestMatchers(HttpMethod.DELETE, "/api/services/**").hasRole("OWNER")
                         .requestMatchers(HttpMethod.GET, "/api/bookings/calendar").hasRole("OWNER")
                         .requestMatchers(HttpMethod.POST, "/api/bookings/*/claim").hasRole("STAFF")
                         .requestMatchers(HttpMethod.POST, "/api/bookings/**").hasRole("OWNER")
@@ -100,7 +101,11 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of(allowedOrigins.split(",")));
+        List<String> origins = Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+        config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);
