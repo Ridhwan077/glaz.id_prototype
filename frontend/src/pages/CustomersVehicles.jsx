@@ -14,11 +14,14 @@ import {
   MessageCircle,
   Wrench,
   CalendarPlus,
+  Edit2,
+  Trash2,
 } from 'lucide-react';
 import { customerAPI, vehicleAPI, bookingAPI } from '../services/api';
 import LicensePlate from '../components/ui/LicensePlate';
 import StatusBadge from '../components/ui/StatusBadge';
 import Modal from '../components/ui/Modal';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Button from '../components/ui/Button';
 import ExportButtons from '../components/ui/ExportButtons';
 import { useToast } from '../components/ui/Toast';
@@ -45,17 +48,20 @@ export default function CustomersVehicles() {
   const [vehicleBookings, setVehicleBookings] = useState([]);
   const [loadingVehicleHistory, setLoadingVehicleHistory] = useState(false);
 
-  // New Customer Modal
+  // Create / Edit Customer Modal
   const [customerModalOpen, setCustomerModalOpen] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState(null);
   const [customerForm, setCustomerForm] = useState({
     name: '',
     phone: '',
     address: '',
+    area: '',
     notes: '',
   });
 
-  // New Vehicle Modal
+  // Create / Edit Vehicle Modal
   const [vehicleModalOpen, setVehicleModalOpen] = useState(false);
+  const [editingVehicle, setEditingVehicle] = useState(null);
   const [vehicleForm, setVehicleForm] = useState({
     customerId: '',
     brand: '',
@@ -65,6 +71,11 @@ export default function CustomersVehicles() {
     color: '',
     notes: '',
   });
+
+  // Delete confirmations
+  const [deleteCustomerTarget, setDeleteCustomerTarget] = useState(null);
+  const [deleteVehicleTarget, setDeleteVehicleTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const { showToast } = useToast();
@@ -128,23 +139,83 @@ export default function CustomersVehicles() {
     }
   };
 
-  const handleCreateCustomer = async (e) => {
+  const handleOpenCreateCustomer = () => {
+    setEditingCustomer(null);
+    setCustomerForm({ name: '', phone: '', address: '', area: '', notes: '' });
+    setCustomerModalOpen(true);
+  };
+
+  const handleOpenEditCustomer = (customer) => {
+    setEditingCustomer(customer);
+    setCustomerForm({
+      name: customer.name || '',
+      phone: customer.phone || '',
+      address: customer.address || '',
+      area: customer.area || '',
+      notes: customer.notes || '',
+    });
+    setCustomerModalOpen(true);
+  };
+
+  const handleSaveCustomer = async (e) => {
     e.preventDefault();
     setSubmitting(true);
     try {
-      await customerAPI.create(customerForm);
-      showToast('Pelanggan baru berhasil ditambahkan', 'success');
+      if (editingCustomer) {
+        const res = await customerAPI.update(editingCustomer.id, customerForm);
+        showToast('Data pelanggan berhasil diperbarui', 'success');
+        if (selectedVehicleContext?.customer?.id === editingCustomer.id && res.data) {
+          setSelectedVehicleContext((prev) => (prev ? { ...prev, customer: res.data } : prev));
+        }
+      } else {
+        await customerAPI.create(customerForm);
+        showToast('Pelanggan baru berhasil ditambahkan', 'success');
+      }
       setCustomerModalOpen(false);
-      setCustomerForm({ name: '', phone: '', address: '', notes: '' });
+      setEditingCustomer(null);
+      setCustomerForm({ name: '', phone: '', address: '', area: '', notes: '' });
       fetchCustomers(search);
     } catch (err) {
-      showToast(err.response?.data?.message || 'Gagal menambahkan pelanggan', 'error');
+      showToast(
+        err.response?.data?.message ||
+          (editingCustomer ? 'Gagal memperbarui pelanggan' : 'Gagal menambahkan pelanggan'),
+        'error'
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
+  const handleDeleteCustomer = async () => {
+    if (!deleteCustomerTarget) return;
+    setDeleting(true);
+    try {
+      await customerAPI.delete(deleteCustomerTarget.id);
+      showToast('Data pelanggan berhasil dihapus', 'success');
+      setExpandedIds((prev) => {
+        const next = { ...prev };
+        delete next[deleteCustomerTarget.id];
+        return next;
+      });
+      setVehiclesByCustomer((prev) => {
+        const next = { ...prev };
+        delete next[deleteCustomerTarget.id];
+        return next;
+      });
+      if (selectedVehicleContext?.customer?.id === deleteCustomerTarget.id) {
+        setSelectedVehicleContext(null);
+      }
+      setDeleteCustomerTarget(null);
+      fetchCustomers(search);
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Gagal menghapus pelanggan', 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const handleOpenAddVehicle = (customerId) => {
+    setEditingVehicle(null);
     setVehicleForm({
       customerId,
       brand: '',
@@ -157,22 +228,68 @@ export default function CustomersVehicles() {
     setVehicleModalOpen(true);
   };
 
-  const handleCreateVehicle = async (e) => {
+  const handleOpenEditVehicle = (customer, vehicle) => {
+    setEditingVehicle({ customer, vehicle });
+    setVehicleForm({
+      customerId: customer.id,
+      brand: vehicle.brand || '',
+      model: vehicle.model || '',
+      size: vehicle.size || 'M',
+      plateNumber: vehicle.plateNumber || '',
+      color: vehicle.color || '',
+      notes: vehicle.notes || '',
+    });
+    setVehicleModalOpen(true);
+  };
+
+  const handleSaveVehicle = async (e) => {
     e.preventDefault();
     setSubmitting(true);
     try {
-      await vehicleAPI.create(vehicleForm);
-      showToast('Kendaraan berhasil ditambahkan ke garasi pelanggan', 'success');
+      if (editingVehicle) {
+        const res = await vehicleAPI.update(editingVehicle.vehicle.id, vehicleForm);
+        showToast('Data kendaraan berhasil diperbarui', 'success');
+        if (selectedVehicleContext?.vehicle?.id === editingVehicle.vehicle.id && res.data) {
+          setSelectedVehicleContext((prev) => (prev ? { ...prev, vehicle: res.data } : prev));
+        }
+      } else {
+        await vehicleAPI.create(vehicleForm);
+        showToast('Kendaraan berhasil ditambahkan ke garasi pelanggan', 'success');
+      }
       setVehicleModalOpen(false);
+      setEditingVehicle(null);
       setExpandedIds((prev) => ({ ...prev, [vehicleForm.customerId]: true }));
       await Promise.all([
         loadVehiclesForCustomer(vehicleForm.customerId),
         fetchCustomers(search),
       ]);
     } catch (err) {
-      showToast(err.response?.data?.message || 'Gagal menambahkan kendaraan', 'error');
+      showToast(
+        err.response?.data?.message ||
+          (editingVehicle ? 'Gagal memperbarui kendaraan' : 'Gagal menambahkan kendaraan'),
+        'error'
+      );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleDeleteVehicle = async () => {
+    if (!deleteVehicleTarget) return;
+    setDeleting(true);
+    try {
+      const { customer, vehicle } = deleteVehicleTarget;
+      await vehicleAPI.delete(vehicle.id);
+      showToast('Data kendaraan berhasil dihapus', 'success');
+      if (selectedVehicleContext?.vehicle?.id === vehicle.id) {
+        setSelectedVehicleContext(null);
+      }
+      setDeleteVehicleTarget(null);
+      await Promise.all([loadVehiclesForCustomer(customer.id), fetchCustomers(search)]);
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Gagal menghapus kendaraan', 'error');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -185,6 +302,7 @@ export default function CustomersVehicles() {
     { header: 'Nama Pelanggan', key: 'name' },
     { header: 'No. HP / WhatsApp', value: (r) => r.phone || '-' },
     { header: 'Alamat', value: (r) => r.address || '-' },
+    { header: 'Area', value: (r) => r.area || '-' },
     { header: 'Catatan', value: (r) => r.notes || '-' },
     { header: 'Jumlah Kendaraan', value: (r) => `${r.vehicleCount ?? 0} unit` },
     { header: 'Jumlah Booking', value: (r) => `${r.bookingCount ?? 0} booking` },
@@ -247,7 +365,7 @@ export default function CustomersVehicles() {
             onPdf={() => handleExport('pdf')}
           />
           <button
-            onClick={() => setCustomerModalOpen(true)}
+            onClick={handleOpenCreateCustomer}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-secondary hover:bg-secondary-dark text-neutral font-label font-bold text-xs transition-colors shadow-sm cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -340,17 +458,18 @@ export default function CustomersVehicles() {
                       <div className="text-[11px] text-text-muted mt-0.5 flex items-center gap-1.5 truncate">
                         <MapPin className="w-3 h-3 flex-shrink-0" />
                         <span className="truncate">{c.address || 'Alamat belum dicatat'}</span>
+                        {c.area && <span className="hidden lg:inline">• {c.area}</span>}
                         {c.notes && <span className="hidden md:inline">• {c.notes}</span>}
                       </div>
                     </div>
                   </button>
 
-                  {/* Summary Badges & Quick Add Vehicle */}
-                  <div className="flex items-center justify-between sm:justify-end gap-2.5 pl-10 sm:pl-0 flex-shrink-0">
+                  {/* Summary Badges & Customer CRUD Actions */}
+                  <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 pl-10 sm:pl-0 flex-shrink-0">
                     <button
                       type="button"
                       onClick={() => handleToggleAccordion(c)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/45 text-xs cursor-pointer hover:bg-emerald-500/20 transition-colors"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/45 text-xs cursor-pointer hover:bg-emerald-500/28 transition-colors"
                     >
                       <Car className="w-3.5 h-3.5" />
                       <span>{vehiclesByCustomer[c.id]?.length ?? c.vehicleCount} Unit</span>
@@ -371,6 +490,37 @@ export default function CustomersVehicles() {
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Mobil</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleOpenEditCustomer(c);
+                      }}
+                      className="p-1.5 rounded-lg bg-card-bg border border-border hover:border-border-light text-text-secondary hover:text-text-primary cursor-pointer transition-colors"
+                      title="Edit Pelanggan"
+                      aria-label={`Edit pelanggan ${c.name}`}
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={c.bookingCount > 0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDeleteCustomerTarget(c);
+                      }}
+                      className="p-1.5 rounded-lg bg-card-bg border border-border hover:border-danger/60 text-danger hover:bg-danger/15 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:border-border disabled:hover:bg-card-bg"
+                      title={
+                        c.bookingCount > 0
+                          ? 'Pelanggan dengan riwayat booking tidak dapat dihapus'
+                          : 'Hapus Pelanggan'
+                      }
+                      aria-label={`Hapus pelanggan ${c.name}`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
@@ -422,11 +572,18 @@ export default function CustomersVehicles() {
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                         {customerVehicles.map((v) => (
-                          <button
+                          <div
                             key={v.id}
-                            type="button"
+                            role="button"
+                            tabIndex={0}
                             onClick={() => handleVehicleButtonClick(c, v)}
-                            className="p-4 rounded-xl bg-card-bg border border-border hover:border-emerald-500/70 hover:bg-emerald-500/18 text-left transition-all cursor-pointer group flex flex-col justify-between gap-3"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                handleVehicleButtonClick(c, v);
+                              }
+                            }}
+                            className="p-4 rounded-xl bg-card-bg border border-border hover:border-emerald-500/70 hover:bg-emerald-500/10 text-left transition-all cursor-pointer group flex flex-col justify-between gap-3"
                           >
                             <div className="space-y-2">
                               <div className="flex items-start justify-between gap-2">
@@ -449,15 +606,41 @@ export default function CustomersVehicles() {
                                 </span>
                               </div>
 
-                              <div className="flex items-center justify-between pt-1">
+                              <div className="flex items-center justify-between gap-2 pt-1">
                                 <LicensePlate plateNumber={v.plateNumber} />
-                                <span className="inline-flex items-center gap-1 text-[11px] font-label font-semibold text-emerald-400 group-hover:translate-x-0.5 transition-transform">
-                                  <span>Detail</span>
-                                  <ArrowRight className="w-3.5 h-3.5" />
-                                </span>
+                                <div className="flex items-center gap-1.5 flex-shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleOpenEditVehicle(c, v);
+                                    }}
+                                    className="p-1 rounded bg-card-bg-alt border border-border hover:border-border-light text-text-secondary hover:text-text-primary cursor-pointer transition-colors"
+                                    title="Edit Kendaraan"
+                                    aria-label={`Edit ${v.brand} ${v.model}`}
+                                  >
+                                    <Edit2 className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setDeleteVehicleTarget({ customer: c, vehicle: v });
+                                    }}
+                                    className="p-1 rounded bg-card-bg-alt border border-border hover:border-danger/60 text-danger hover:bg-danger/15 cursor-pointer transition-colors"
+                                    title="Hapus Kendaraan"
+                                    aria-label={`Hapus ${v.brand} ${v.model}`}
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                  <span className="inline-flex items-center gap-0.5 text-[11px] font-label font-semibold text-emerald-400 ml-0.5">
+                                    <span>Detail</span>
+                                    <ArrowRight className="w-3 h-3" />
+                                  </span>
+                                </div>
                               </div>
                             </div>
-                          </button>
+                          </div>
                         ))}
                       </div>
                     )}
@@ -496,19 +679,48 @@ export default function CustomersVehicles() {
                 </p>
               </div>
 
-              <Button
-                variant="primary"
-                size="sm"
-                icon={CalendarPlus}
-                onClick={() => {
-                  const cid = selectedVehicleContext.customer.id;
-                  const vid = selectedVehicleContext.vehicle.id;
-                  setSelectedVehicleContext(null);
-                  navigate('/booking/new', { state: { customerId: cid, vehicleId: vid } });
-                }}
-              >
-                Booking Mobil Ini
-              </Button>
+              <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Edit2}
+                  onClick={() =>
+                    handleOpenEditVehicle(
+                      selectedVehicleContext.customer,
+                      selectedVehicleContext.vehicle
+                    )
+                  }
+                >
+                  Edit
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  icon={Trash2}
+                  disabled={loadingVehicleHistory || vehicleBookings.length > 0}
+                  onClick={() =>
+                    setDeleteVehicleTarget({
+                      customer: selectedVehicleContext.customer,
+                      vehicle: selectedVehicleContext.vehicle,
+                    })
+                  }
+                >
+                  Hapus
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={CalendarPlus}
+                  onClick={() => {
+                    const cid = selectedVehicleContext.customer.id;
+                    const vid = selectedVehicleContext.vehicle.id;
+                    setSelectedVehicleContext(null);
+                    navigate('/booking/new', { state: { customerId: cid, vehicleId: vid } });
+                  }}
+                >
+                  Booking Mobil Ini
+                </Button>
+              </div>
             </div>
 
             {/* Treatment History */}
@@ -592,15 +804,22 @@ export default function CustomersVehicles() {
         </Modal>
       )}
 
-      {/* CREATE CUSTOMER MODAL */}
+      {/* CREATE / EDIT CUSTOMER MODAL */}
       <Modal
         isOpen={customerModalOpen}
-        onClose={() => setCustomerModalOpen(false)}
-        title="Tambah Pelanggan Baru"
-        subtitle="Simpan data pemilik kendaraan untuk booking studio atau home service"
+        onClose={() => {
+          setCustomerModalOpen(false);
+          setEditingCustomer(null);
+        }}
+        title={editingCustomer ? `Edit Pelanggan: ${editingCustomer.name}` : 'Tambah Pelanggan Baru'}
+        subtitle={
+          editingCustomer
+            ? 'Perbarui data kontak, alamat, atau catatan pelanggan'
+            : 'Simpan data pemilik kendaraan untuk booking studio atau home service'
+        }
         maxWidth="max-w-md"
       >
-        <form onSubmit={handleCreateCustomer} className="space-y-4">
+        <form onSubmit={handleSaveCustomer} className="space-y-4">
           <div>
             <label className="block text-xs font-label font-medium text-text-secondary mb-1">
               Nama Lengkap Pelanggan *
@@ -644,6 +863,19 @@ export default function CustomersVehicles() {
 
           <div>
             <label className="block text-xs font-label font-medium text-text-secondary mb-1">
+              Wilayah / Area
+            </label>
+            <input
+              type="text"
+              value={customerForm.area}
+              onChange={(e) => setCustomerForm({ ...customerForm, area: e.target.value })}
+              placeholder="Contoh: Jakarta Selatan"
+              className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-label font-medium text-text-secondary mb-1">
               Catatan Khusus
             </label>
             <textarea
@@ -659,27 +891,41 @@ export default function CustomersVehicles() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setCustomerModalOpen(false)}
+              onClick={() => {
+                setCustomerModalOpen(false);
+                setEditingCustomer(null);
+              }}
               disabled={submitting}
             >
               Batal
             </Button>
             <Button variant="primary" size="sm" type="submit" loading={submitting}>
-              Simpan Pelanggan
+              {editingCustomer ? 'Simpan Perubahan' : 'Simpan Pelanggan'}
             </Button>
           </div>
         </form>
       </Modal>
 
-      {/* CREATE VEHICLE MODAL */}
+      {/* CREATE / EDIT VEHICLE MODAL */}
       <Modal
         isOpen={vehicleModalOpen}
-        onClose={() => setVehicleModalOpen(false)}
-        title="Daftarkan Unit Mobil Baru"
-        subtitle="Tambahkan kendaraan ke database dengan kategori ukuran S, M, L, XL"
+        onClose={() => {
+          setVehicleModalOpen(false);
+          setEditingVehicle(null);
+        }}
+        title={
+          editingVehicle
+            ? `Edit Kendaraan: ${editingVehicle.vehicle.brand} ${editingVehicle.vehicle.model}`
+            : 'Daftarkan Unit Mobil Baru'
+        }
+        subtitle={
+          editingVehicle
+            ? 'Perbarui detail, ukuran matrix harga, atau catatan kendaraan'
+            : 'Tambahkan kendaraan ke database dengan kategori ukuran S, M, L, XL'
+        }
         maxWidth="max-w-md"
       >
-        <form onSubmit={handleCreateVehicle} className="space-y-4">
+        <form onSubmit={handleSaveVehicle} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-label font-medium text-text-secondary mb-1">
@@ -752,21 +998,61 @@ export default function CustomersVehicles() {
             </div>
           </div>
 
+          <div>
+            <label className="block text-xs font-label font-medium text-text-secondary mb-1">
+              Catatan Kendaraan
+            </label>
+            <textarea
+              rows={2}
+              value={vehicleForm.notes}
+              onChange={(e) => setVehicleForm({ ...vehicleForm, notes: e.target.value })}
+              placeholder="Contoh: Sudah coating sebelumnya, ada baret halus di bumper..."
+              className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary"
+            />
+          </div>
+
           <div className="flex justify-end gap-2 pt-3 border-t border-border">
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setVehicleModalOpen(false)}
+              onClick={() => {
+                setVehicleModalOpen(false);
+                setEditingVehicle(null);
+              }}
               disabled={submitting}
             >
               Batal
             </Button>
             <Button variant="primary" size="sm" type="submit" loading={submitting}>
-              Simpan Mobil
+              {editingVehicle ? 'Simpan Perubahan' : 'Simpan Mobil'}
             </Button>
           </div>
         </form>
       </Modal>
+
+      {/* DELETE CUSTOMER CONFIRM */}
+      <ConfirmDialog
+        isOpen={Boolean(deleteCustomerTarget)}
+        onClose={() => setDeleteCustomerTarget(null)}
+        onConfirm={handleDeleteCustomer}
+        title="Hapus Data Pelanggan?"
+        message={`Hapus pelanggan "${deleteCustomerTarget?.name || ''}" beserta seluruh kendaraan di garasinya? Tindakan ini tidak dapat dibatalkan.`}
+        confirmText="Hapus Pelanggan"
+        variant="danger"
+        loading={deleting}
+      />
+
+      {/* DELETE VEHICLE CONFIRM */}
+      <ConfirmDialog
+        isOpen={Boolean(deleteVehicleTarget)}
+        onClose={() => setDeleteVehicleTarget(null)}
+        onConfirm={handleDeleteVehicle}
+        title="Hapus Data Kendaraan?"
+        message={`Hapus kendaraan "${deleteVehicleTarget?.vehicle?.brand || ''} ${deleteVehicleTarget?.vehicle?.model || ''}" milik ${deleteVehicleTarget?.customer?.name || ''}? Kendaraan yang memiliki riwayat booking tidak dapat dihapus.`}
+        confirmText="Hapus Kendaraan"
+        variant="danger"
+        loading={deleting}
+      />
     </div>
   );
 }

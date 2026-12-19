@@ -735,6 +735,8 @@ export default function Dashboard() {
             </label>
             <input
               type="number"
+              min="1"
+              max="10000000000"
               required
               value={expenseForm.amount}
               onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })}
@@ -996,6 +998,8 @@ export default function Dashboard() {
                 </label>
                 <input
                   type="number"
+                  min="0"
+                  max="1000"
                   step="0.5"
                   value={queueForm.distanceKm}
                   onChange={(e) => setQueueForm({ ...queueForm, distanceKm: e.target.value })}
@@ -1008,6 +1012,8 @@ export default function Dashboard() {
                 </label>
                 <input
                   type="number"
+                  min="0"
+                  max="100000000"
                   value={queueForm.travelFee}
                   onChange={(e) => setQueueForm({ ...queueForm, travelFee: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary font-mono focus:outline-none focus:border-primary"

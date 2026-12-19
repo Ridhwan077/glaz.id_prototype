@@ -64,6 +64,7 @@ export default function BookingList() {
   const [sortBy, setSortBy] = useState('status');
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [doneConfirmTarget, setDoneConfirmTarget] = useState(null);
 
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -132,6 +133,17 @@ export default function BookingList() {
       fetchBookings();
     } catch (err) {
       showToast(err.response?.data?.message || 'Gagal mengubah status', 'error');
+    }
+  };
+
+  const handleConfirmMarkDone = async () => {
+    if (!doneConfirmTarget) return;
+    setActionLoading(true);
+    try {
+      await handleStatusChange(doneConfirmTarget.id, 'DONE');
+      setDoneConfirmTarget(null);
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -586,7 +598,14 @@ export default function BookingList() {
                           <select
                             value={b.status}
                             disabled={b.status === 'DONE'}
-                            onChange={(e) => handleStatusChange(b.id, e.target.value)}
+                            onChange={(e) => {
+                              const next = e.target.value;
+                              if (next === 'DONE' && b.status !== 'DONE') {
+                                setDoneConfirmTarget(b);
+                                return;
+                              }
+                              handleStatusChange(b.id, next);
+                            }}
                             className="bg-card-bg border border-border rounded px-1.5 py-0.5 text-[10px] text-text-muted hover:text-text-primary focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                             title={b.status === 'DONE' ? 'Booking selesai tidak dapat diubah statusnya' : 'Ubah Status'}
                           >
@@ -898,6 +917,17 @@ export default function BookingList() {
         message={`Hapus ${selectedIds.length} booking yang dipilih? Booking berstatus "Selesai" tidak dapat dihapus (data keuangan & pengingat ikut terdampak).`}
         confirmText="Hapus Terpilih"
         variant="danger"
+        loading={actionLoading}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(doneConfirmTarget)}
+        onClose={() => setDoneConfirmTarget(null)}
+        onConfirm={handleConfirmMarkDone}
+        title="Tandai Booking Selesai?"
+        message={`Booking atas nama ${doneConfirmTarget?.customerName || 'pelanggan ini'} akan dikunci permanen sebagai Selesai, transaksi Cash In otomatis dicatat, dan upah/komisi teknisi dibekukan. Perubahan ini tidak dapat dikembalikan.`}
+        confirmText="Ya, Tandai Selesai"
+        variant="primary"
         loading={actionLoading}
       />
     </div>
