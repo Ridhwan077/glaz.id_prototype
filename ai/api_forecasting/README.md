@@ -1,11 +1,11 @@
 # API Prakiraan Booking Bengkel
 
 Layanan REST (FastAPI) yang memprakirakan **jumlah booking minggu depan** untuk satu bengkel.
-Angka dihitung model **HGB 3 fitur (tanpa fitur libur)**. Gemini hanya menulis ringkasan teksnya.
+Angka dihitung model **HGB 3 fitur (tanpa fitur libur)**. Gemini hanya menulis ringkasan teksnya dan menjawab pertanyaan RAG berbasis dokumen serta konteks kas yang dikirim backend.
 
 ## Ringkasan cepat untuk tim fullstack
 
-| | |
+| Item | Nilai |
 |---|---|
 | Endpoint utama | `POST /v1/forecast`, `POST /v1/rag/ask`, `POST /v1/rag/reindex` |
 | Autentikasi | header `X-API-Key` (diatur lewat env `API_KEYS`) |
@@ -16,24 +16,17 @@ Angka dihitung model **HGB 3 fitur (tanpa fitur libur)**. Gemini hanya menulis r
 
 ## Alur data
 
-```
-Frontend/Backend ──POST /v1/forecast──► validasi skema (Pydantic)
-                                            │
-                              penjaga data (min. 8 minggu, target valid, dst.)
-                                            │
-        8 minggu terakhir ──► 3 fitur ──► HGB ──► jumlah booking (mu)
-                                            │
-        rentang 80% (binomial negatif), estimasi pendapatan, perkiraan harian, tingkat keyakinan
-                                            │
-                       ringkasan: Gemini ──► guardrail ──► teks  (gagal? → template)
-                                            │
-                                  response JSON (HTTP 200)
+```text
+Frontend/Backend -> POST /v1/forecast -> validasi skema (Pydantic)
+                                      -> penjaga data (min. 8 minggu, target valid)
+                                      -> 3 fitur dari 8 minggu terakhir -> HGB -> jumlah booking (mu)
+                                      -> rentang 80% (binomial negatif), estimasi pendapatan,
+                                         perkiraan harian, tingkat keyakinan
+                                      -> ringkasan: Gemini -> guardrail -> teks (gagal: template)
+                                      -> response JSON (HTTP 200)
 ```
 
-LLM **tidak menghitung apa pun**. Seluruh angka berasal dari model dan aturan DS. Keluaran Gemini diperiksa
-guardrail (angka harus ada di sumber, rentang dan keyakinan disebut, peringatan tersampaikan). Jika gagal,
-ada error, atau API key Gemini kosong, API otomatis memakai ringkasan template. **Field angka tidak pernah
-terpengaruh.**
+LLM **tidak menghitung apa pun**. Seluruh angka berasal dari model dan aturan DS. Keluaran Gemini diperiksa guardrail (angka harus ada di sumber, rentang dan keyakinan disebut, peringatan tersampaikan). Jika gagal, ada error, atau API key Gemini kosong, API otomatis memakai ringkasan template. **Field angka tidak pernah terpengaruh.**
 
 ## Menjalankan
 
@@ -42,15 +35,15 @@ terpengaruh.**
 ```bash
 cd ai/api_forecasting
 python -m venv .venv
-# Windows PowerShell: .venv\Scripts\Activate.ps1  |  macOS/Linux: source .venv/bin/activate
+# Windows PowerShell: .venv\Scripts\Activate.ps1 | macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-# Windows PowerShell: Copy-Item .env.example .env  |  macOS/Linux: cp .env.example .env
+# Windows PowerShell: Copy-Item .env.example .env | macOS/Linux: cp .env.example .env
 # lalu isi API_KEYS dan (opsional) GEMINI_API_KEY di ai/api_forecasting/.env
 uvicorn app.main:app --reload --port 8000
 # buka http://localhost:8000/docs
 ```
 
-> **Dari direktori root monorepo (`glaz.id_prototype`):** Anda juga bisa langsung menjalankan `npm run ai` (otomatis mendeteksi `.venv` di `ai/api_forecasting/` atau root repo) atau `uvicorn --app-dir ai/api_forecasting app.main:app --reload --port 8000`.
+Dari direktori root monorepo (`glaz.id_prototype`), Anda juga bisa menjalankan `npm run ai` (otomatis mendeteksi `.venv` di `ai/api_forecasting/` atau root repo) atau `uvicorn --app-dir ai/api_forecasting app.main:app --reload --port 8000`.
 
 ### Docker
 
@@ -59,8 +52,7 @@ docker build -t api-prakiraan .
 docker run --rm -p 8000:8000 --env-file .env api-prakiraan
 ```
 
-> Dockerfile belum diuji build di lingkungan pembuatan (tidak ada Docker daemon). Jalankan build sekali
-> di CI/lokal Anda dan laporkan bila ada masalah.
+Catatan: `Dockerfile` belum diuji build di lingkungan awal pembuatan kode karena tidak ada Docker daemon lokal; jalankan uji build saat deployment container.
 
 ### Contoh pemanggilan
 
@@ -89,12 +81,11 @@ API_KEY=kunci-anda ./scripts/contoh_curl.sh
 | `RAG_LOCAL_EMBEDDING_MODEL` | `BAAI/bge-m3` | Model embedding lokal (`sentence-transformers`). |
 | `RAG_CHROMA_DIR` | `artifacts/rag_chroma` | Direktori penyimpanan persisten ChromaDB. |
 | `RAG_TOP_K` | `4` | Jumlah potongan dokumen teratas yang diambil per query. |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | URL server Ollama lokal untuk LLM/SLM & embedding open-source. |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | URL server Ollama lokal untuk LLM/SLM dan embedding open-source. |
 | `OLLAMA_MODEL` | `qwen2.5:7b-instruct` | Model generasi lokal di Ollama. |
 | `OLLAMA_EMBEDDING_MODEL` | `bge-m3` | Model embedding lokal di Ollama. |
 
-Terburuk saat Gemini bermasalah: ± `LLM_TIMEOUT_MS × LLM_MAX_ATTEMPTS` + jeda, lalu response tetap
-dikembalikan dengan ringkasan template. Frontend yang peka latensi bisa memanggil dengan `?ringkasan=false`.
+Waktu tunggu terburuk saat Gemini bermasalah: sekitar `LLM_TIMEOUT_MS x LLM_MAX_ATTEMPTS` ditambah jeda, lalu response tetap dikembalikan dengan ringkasan template. Frontend yang peka latensi dapat memanggil dengan `?ringkasan=false`.
 
 ## Endpoint
 
@@ -120,14 +111,13 @@ Query: `ringkasan` (bool, bawaan `true`). Jika `false`, field `ringkasan` bernil
 |---|---|---|
 | `target_week_start` | ya | Senin minggu yang diprakirakan. Harus **sesudah** minggu terakhir di riwayat. |
 | `weekly_history[].week_start` | ya | **Harus hari Senin.** Tidak boleh ganda. Urutan bebas. Maks. 260 elemen. |
-| `weekly_history[].bookings` | ya | Integer ≥ 0. |
-| `weekly_history[].maintenance_bookings` | tidak (0) | ≥ 0 dan ≤ `bookings`. |
-| `weekly_history[].revenue_idr` | tidak | ≥ 0. Dipakai untuk estimasi pendapatan (butuh ≥ 4 minggu terisi). |
-| `weekly_history[].priced_bookings` | tidak | ≤ `bookings`. Penyebut rata-rata tiket bila semua minggu mengirimnya. |
-| `hari_libur[]` | tidak | `tanggal`, `nama`, `jenis` ∈ `nasional`/`cuti_bersama`/`lebaran`. **Hanya dicatat, tidak mengubah angka.** |
+| `weekly_history[].bookings` | ya | Integer >= 0. |
+| `weekly_history[].maintenance_bookings` | tidak (0) | >= 0 dan <= `bookings`. |
+| `weekly_history[].revenue_idr` | tidak | >= 0. Dipakai untuk estimasi pendapatan (butuh >= 4 minggu terisi). |
+| `weekly_history[].priced_bookings` | tidak | <= `bookings`. Penyebut rata-rata tiket bila semua minggu mengirimnya. |
+| `hari_libur[]` | tidak | `tanggal`, `nama`, `jenis` (`nasional`, `cuti_bersama`, atau `lebaran`). **Hanya dicatat, tidak mengubah angka.** |
 
-Minggu yang tidak ada di riwayat (tapi masih dalam 8 minggu kalender terakhir) dihitung **0 booking** dan memicu `MINGGU_SEPI`.
-Minggu kalender tertua yang dipakai adalah 7 minggu sebelum minggu terakhir riwayat.
+Minggu yang tidak ada di riwayat (tapi masih dalam 8 minggu kalender terakhir) dihitung **0 booking** dan memicu `MINGGU_SEPI`. Minggu kalender tertua yang dipakai adalah 7 minggu sebelum minggu terakhir riwayat.
 
 **Response** (ringkas; contoh lengkap di `examples/contoh_response.json`)
 
@@ -153,15 +143,15 @@ Minggu kalender tertua yang dipakai adalah 7 minggu sebelum minggu terakhir riwa
 | Field | Catatan untuk UI |
 |---|---|
 | `status` | `ok` atau `ditolak`. Pada `ditolak`, field angka bernilai `null`; tampilkan `peringatan` (tingkat `blokir`). |
-| `predicted_bookings` | Desimal, sudah 2 angka di belakang koma. Tampilkan dibulatkan bila perlu. |
-| `rentang_booking` | Rentang 80% (`bawah`..`atas`), integer. |
+| `predicted_bookings` | Desimal, 2 angka di belakang koma. Tampilkan dibulatkan bila perlu. |
+| `rentang_booking` | Rentang 80% (`bawah` sampai `atas`), integer. |
 | `estimated_revenue_idr`, `rentang_revenue` | `null` bila data pendapatan tidak cukup. |
-| `daily_estimate` | Pembagian perkiraan per hari (Senin..Minggu). Total ≈ `predicted_bookings`. |
-| `tingkat_keyakinan` | `rendah` / `sedang` / `tinggi`. Cocok untuk badge. `rendah` berarti perkiraan kasar, bukan target. |
+| `daily_estimate` | Pembagian perkiraan per hari (Senin sampai Minggu). Total mendekati `predicted_bookings`. |
+| `tingkat_keyakinan` | `rendah`, `sedang`, atau `tinggi`. `rendah` berarti perkiraan kasar, bukan target. |
 | `peringatan[]` | `tingkat`: `blokir` (ditolak), `peringatan` (tampilkan jelas), `info` (boleh ringkas). Gunakan `kode` untuk logika, `pesan` untuk teks. |
 | `catatan_libur` | Libur di minggu target. `dipakai_mengubah_angka` selalu `false`. |
 | `ringkasan.sumber` | `llm` atau `template`. Keduanya aman ditampilkan. |
-| `ringkasan.alasan` | `lolos_guardrail`, `cache`, `status_ditolak`, `llm_nonaktif`, `llm_error`, `gagal_guardrail`. Untuk monitoring, bukan untuk pengguna. |
+| `ringkasan.alasan` | `lolos_guardrail`, `cache`, `status_ditolak`, `llm_nonaktif`, `llm_error`, atau `gagal_guardrail`. Untuk monitoring. |
 
 **Kode status HTTP**
 
@@ -169,12 +159,12 @@ Minggu kalender tertua yang dipakai adalah 7 minggu sebelum minggu terakhir riwa
 |---|---|
 | 200 | Diproses. **Termasuk `status: "ditolak"`**, karena itu hasil bisnis, bukan error HTTP. |
 | 401 | `X-API-Key` hilang atau salah. |
-| 422 | Skema dilanggar (mis. `week_start` bukan Senin, `bookings` negatif, riwayat ganda). Isi `detail` menunjuk field. |
+| 422 | Skema dilanggar (mis. `week_start` bukan Senin, `bookings` negatif, riwayat ganda). |
 | 500 | Galat internal. Cek log server. |
 
 ### `POST /v1/rag/ask` (butuh API key)
 
-Tanya jawab operasional, aturan bisnis, KPI, dan konteks prakiraan bengkel GLAZ.ID berbasis RAG.
+Tanya jawab operasional, aturan bisnis, KPI, konteks prakiraan, dan ringkasan keuangan aktual bengkel GLAZ.ID berbasis RAG.
 
 **Request**
 
@@ -182,13 +172,15 @@ Tanya jawab operasional, aturan bisnis, KPI, dan konteks prakiraan bengkel GLAZ.
 {
   "pertanyaan": "Bagaimana rumus pembayaran teknisi untuk home service?",
   "top_k": 4,
-  "hasil_prakiraan": null
+  "hasil_prakiraan": null,
+  "konteks_keuangan": null
 }
 ```
 
-- `pertanyaan` (wajib, 3–1000 karakter): pertanyaan pengguna.
-- `top_k` (opsional, 1–10): jumlah potongan dokumen yang diambil dari vector database.
-- `hasil_prakiraan` (opsional): objek `HasilPrakiraan` dari `/v1/forecast` agar jawaban menyertakan konteks angka & peringatan minggu target.
+- `pertanyaan` (wajib, 3-1000 karakter): pertanyaan pengguna.
+- `top_k` (opsional, 1-10): jumlah potongan dokumen yang diambil dari vector database.
+- `hasil_prakiraan` (opsional): objek `HasilPrakiraan` dari `/v1/forecast` agar jawaban menyertakan konteks angka dan peringatan minggu target.
+- `konteks_keuangan` (opsional): objek ringkasan catatan keuangan & operasional aktual dari backend Spring Boot tanpa PII (saat dipanggil lewat jembatan `POST /api/ai/rag/ask`, backend menyusun snapshot multi-skala dan menambahkan field `keuangan_included` serta `periode_keuangan` pada respons ke frontend).
 
 **Response**
 
@@ -205,7 +197,7 @@ Tanya jawab operasional, aturan bisnis, KPI, dan konteks prakiraan bengkel GLAZ.
 }
 ```
 
-- `sumber`: `gemini` | `ollama` | `retrieval_only` (fallback jika LLM tidak aktif) | `out_of_context` (ditolak sopan karena di luar cakupan usaha GLAZ.ID).
+- `sumber`: `gemini`, `ollama`, `retrieval_only` (fallback jika LLM tidak aktif), atau `out_of_context` (ditolak sopan karena di luar cakupan usaha GLAZ.ID).
 
 ### `POST /v1/rag/reindex` (butuh API key)
 
@@ -217,7 +209,7 @@ Nama model, daftar fitur, versi scikit-learn, parameter utama, dan status LLM.
 
 ### `GET /health`
 
-`{"status":"ok","model":"hgb_3_fitur","llm_aktif":true,"rag_aktif":true,"rag_dokumen":52,"versi_api":"1.0.0"}` untuk health check load balancer.
+Mengembalikan status layanan, misalnya `{"status":"ok","model":"hgb_3_fitur","llm_aktif":true,"rag_aktif":true,"rag_dokumen":53,"versi_api":"1.0.0"}` untuk health check.
 
 ## Integrasi frontend (TypeScript)
 
@@ -240,45 +232,43 @@ const hasil = await res.json();
 if (hasil.status === "ditolak") { /* tampilkan hasil.peringatan yang tingkat === "blokir" */ }
 ```
 
-Simpan API key di **backend/BFF**, bukan di kode browser. Untuk memanggil langsung dari browser, API key akan terlihat pengguna.
+Simpan API key di **backend/BFF**, bukan di kode browser. Jika dipanggil langsung dari browser, API key akan terlihat pengguna.
 
 Regenerasi `docs/openapi.json` bila skema berubah: `python scripts/export_openapi.py`.
 
 ## Model dan batasan penting
 
-- **Model:** `HistGradientBoostingRegressor` (`max_depth=3`, `learning_rate=0.05`, `max_iter=150`), dilatih pada data proxy Cincinnati (split `train`). Hanya **3 fitur**: `ratio_last_week`, `ratio_trend_4v8`, `maintenance_share_4w`. Fitur libur **tidak dipakai**.
+- **Model:** `HistGradientBoostingRegressor` (`max_depth=3`, `learning_rate=0.05`, `max_iter=150`), dilatih pada data proxy Cincinnati (split `train`). Hanya **3 fitur**: `ratio_last_week`, `ratio_trend_4v8`, dan `maintenance_share_4w`. Fitur libur **tidak dipakai**.
 - **Fitur dihitung dari 8 minggu terakhir.** Model memprediksi log-rasio terhadap rata-rata 4 minggu, lalu `booking = max(expm1(log1p(roll4) + prediksi), 0)`. Tes memverifikasi fitur dan prediksi sama dengan definisi di notebook.
-- **scikit-learn harus 1.6.1.** File `.joblib` tidak kompatibel lintas versi. Saat start, aplikasi **sengaja gagal** dengan pesan jelas bila versi berbeda. Jangan upgrade sklearn tanpa melatih ulang dan mengekspor ulang model.
-- **Parameter rentang dan keyakinan belum dikalibrasi ulang untuk HGB.** `dispersi_a` dan ambang keyakinan di `artifacts/parameter_prakiraan.json` berasal dari DS untuk baseline naive dan bengkel proxy (`PARAMETER_DARI_PROXY`). Cakupan rentang 80% pada replay GLAZ.ID dengan model naive adalah ±95%, jadi rentang cenderung lebar. Minta DS mengkalibrasi ulang bila model ini dipakai produksi.
-- **Hasil evaluasi di notebook:** pada GLAZ.ID, WAPE `hgb_3_fitur` 0,2610 vs naive roll4 0,2727. Pada time-series CV toko kecil, HGB 3 fitur (0,3671) tidak lebih baik dari naive (0,3617). Selisihnya tipis, jadi pantau akurasi nyata setelah berjalan.
-- Estimasi pendapatan `PENDAPATAN_BELUM_DIUJI`: belum divalidasi terhadap GLAZ.ID.
+- **scikit-learn harus 1.6.1.** File `.joblib` tidak kompatibel lintas versi. Saat start, aplikasi sengaja gagal dengan pesan jelas bila versi berbeda. Jangan upgrade sklearn tanpa melatih ulang dan mengekspor ulang model.
+- **Parameter rentang dan keyakinan belum dikalibrasi ulang untuk HGB.** `dispersi_a` dan ambang keyakinan di `artifacts/parameter_prakiraan.json` berasal dari DS untuk baseline naive dan bengkel proxy (`PARAMETER_DARI_PROXY`). Cakupan rentang 80% pada replay GLAZ.ID dengan model naive sekitar 95%, jadi rentang cenderung lebar.
+- **Hasil evaluasi di notebook:** pada GLAZ.ID, WAPE `hgb_3_fitur` `0,2610` vs naive roll4 `0,2727`. Pada time-series CV toko kecil, HGB 3 fitur (`0,3671`) sedikit di bawah naive (`0,3617`). Selisihnya tipis sehingga akurasi nyata perlu dipantau setelah berjalan.
+- Estimasi pendapatan (`PENDAPATAN_BELUM_DIUJI`) belum divalidasi terhadap GLAZ.ID.
 - Lebaran: libur panjang tidak ditangani model (memicu peringatan saja).
 
 ## Sistem RAG (Retrieval-Augmented Generation)
 
-Diimplementasikan di [app/rag.py](app/rag.py) untuk menjawab pertanyaan bisnis, aturan operasional, definisi KPI, dan arti peringatan prakiraan sesuai gaya bahasa usaha **GLAZ.ID Auto Care**:
+Diimplementasikan di [app/rag.py](app/rag.py) untuk menjawab pertanyaan bisnis, aturan operasional, definisi KPI, keuangan aktual, dan arti peringatan prakiraan sesuai konteks **GLAZ.ID Auto Care**:
 
-1. **Knowledge Base (`muat_dokumen_proyek`):** Memecah dokumen proyek menjadi chunk semantik (52 chunk total): `artifacts/rag_docs/business_rules.md` & `artifacts/rag_docs/kpi_definitions.md` (disinkronkan dari `data-science/output/fullstack/`), `ai/training_ML_LLM/README.md` (dengan salinan Docker di `artifacts/rag_docs/training_ML_LLM_README.md`), `ai/api_forecasting/README.md`, dan `artifacts/katalog_peringatan.json`.
+1. **Knowledge Base (`muat_dokumen_proyek`):** Memecah dokumen proyek berdasarkan heading `##` menjadi chunk semantik (53 chunk pada indeks terbaru): `artifacts/rag_docs/business_rules.md` dan `artifacts/rag_docs/kpi_definitions.md` (disinkronkan dari `data-science/output/fullstack/`), `ai/training_ML_LLM/README.md` (salinan Docker di `artifacts/rag_docs/training_ML_LLM_README.md`), `ai/api_forecasting/README.md`, dan `artifacts/katalog_peringatan.json`.
 2. **Model Embedding (`buat_embedder`):** Mendukung API proprietary (`gemini-embedding-001`), model lokal (`BAAI/bge-m3` via `sentence-transformers` atau Ollama), serta fallback deterministik `HashingEmbedder`.
-3. **Vector Database (`buat_vector_store`):** Mendukung **ChromaDB** (persisten di `artifacts/rag_chroma`), **FAISS** (`IndexFlatIP`), dan fallback in-memory **NumPy** (*cosine similarity*).
-4. **Prompt Terstruktur & Few-Shot (`RAG_SYSTEM_PROMPT`, `RAG_FEW_SHOT_EXAMPLES`, `RAG_PROMPT_TEMPLATE`):** Menggunakan skema *structured output* `JawabanRAGTerstruktur` (`ringkasan_jawaban`, `tindak_lanjut`, `acuan_sumber`) untuk Gemini maupun Ollama lokal agar gaya bahasa konsisten dengan operasional bengkel GLAZ.ID.
+3. **Vector Database (`buat_vector_store`):** Mendukung **ChromaDB** (persisten di `artifacts/rag_chroma`), **FAISS** (`IndexFlatIP`), dan fallback in-memory **NumPy** (cosine similarity).
+4. **Prompt Terstruktur & Few-Shot (`RAG_SYSTEM_PROMPT`, `RAG_FEW_SHOT_EXAMPLES`, `RAG_PROMPT_TEMPLATE`):** Memakai skema structured output `JawabanRAGTerstruktur` (`ringkasan_jawaban`, `tindak_lanjut`, `acuan_sumber`) untuk Gemini maupun Ollama lokal.
 5. **Guardrail di Luar Konteks (`cek_di_luar_konteks`):** Menolak pertanyaan di luar cakupan usaha (politik, resep, coding umum, cuaca, kripto, dll.) secara sopan sebelum memanggil LLM (`sumber = "out_of_context"`, `konteks = []`).
 
 ## Tes
 
 ```bash
-pytest -q          # 61 tes (52 fungsi uji), ±2 detik, tidak butuh internet atau API key
+pytest -q          # 62 tes (53 fungsi uji), sekitar 2 detik, tidak butuh internet atau API key
 ```
 
-Cakupan: kesetaraan fitur dan prediksi dengan definisi notebook, kontrak response, semua kode penolakan dan
-peringatan, validasi 422, autentikasi, CORS, ringkasan LLM (lolos, mengarang angka, error, cache) memakai LLM palsu.
-**Panggilan Gemini sungguhan tidak diuji otomatis.** Uji manual dengan `GEMINI_API_KEY` valid sebelum rilis.
+Cakupan: kesetaraan fitur dan prediksi dengan definisi notebook, kontrak response, semua kode penolakan dan peringatan, validasi 422, autentikasi, CORS, ringkasan LLM (lolos, mengarang angka, error, cache) memakai LLM palsu, serta RAG + konteks keuangan + pertanyaan bahasa Inggris (`summary this month`). **Panggilan Gemini sungguhan tidak diuji di pytest otomatis**; uji manual dilakukan dengan `GEMINI_API_KEY` valid saat verifikasi layanan.
 
-### Uji Pembatasan Pertanyaan di Luar Konteks Usaha (RAG)
+### Uji pembatasan pertanyaan di luar konteks usaha (RAG)
 
-Endpoint `POST /v1/rag/ask` dilengkapi *guardrail* berlapis (`cek_di_luar_konteks` pada [app/rag.py](app/rag.py) + aturan prompt di `RAG_SYSTEM_PROMPT` & `RAG_FEW_SHOT_EXAMPLES`) untuk menolak pertanyaan di luar cakupan usaha bengkel auto-care, KPI, dan prakiraan booking GLAZ.ID dengan respons sopan (`sumber = "out_of_context"`, `konteks = []`).
+Endpoint `POST /v1/rag/ask` dilengkapi guardrail berlapis (`cek_di_luar_konteks` pada [app/rag.py](app/rag.py) ditambah aturan prompt di `RAG_SYSTEM_PROMPT` dan `RAG_FEW_SHOT_EXAMPLES`).
 
-Hasil pengujian langsung terhadap `LayananRAG` (52 chunk dokumen terindeks, backend `numpy` + `hashing`):
+Hasil pengujian awal terhadap `LayananRAG` (indeks 52 chunk sebelum pembaruan heading dokumentasi ke 53 chunk, backend `numpy` + `hashing`):
 
 | No | Pertanyaan di Luar Konteks | `sumber` | `konteks` | Hasil |
 |---|---|---|---|---|
@@ -295,11 +285,11 @@ Hasil pengujian langsung terhadap `LayananRAG` (52 chunk dokumen terindeks, back
 | 11 | Bagaimana cara menanam cabai rawit di pot? | `out_of_context` | `[]` | Ditolak sopan (PASS) |
 | 12 | Terjemahkan kalimat ini ke dalam bahasa Jepang: selamat pagi | `out_of_context` | `[]` | Ditolak sopan (PASS) |
 
-Selain itu, 3 pertanyaan kontrol dalam konteks usaha (*komisi teknisi coating*, *arti peringatan `MINGGU_SEPI`*, *rumus uang jalan home service*) tetap lolos retrieval (`konteks = 4`, PASS).
+Selain itu, 3 pertanyaan kontrol dalam konteks usaha (komisi teknisi coating, arti peringatan `MINGGU_SEPI`, dan rumus uang jalan home service) tetap lolos retrieval (`konteks = 4`, PASS).
 
 ## Struktur
 
-```
+```text
 app/
   main.py        FastAPI: route, auth, CORS, error handler
   config.py      Pengaturan (env)
@@ -330,6 +320,6 @@ tests/           Termasuk test_rag.py untuk RAG, prompt terstruktur, dan uji OOD
 | `ModuleNotFoundError: No module named '_loss'` saat memuat model | Sama, sklearn terlalu baru | Sama |
 | `ringkasan.alasan = "llm_nonaktif"` | `GEMINI_API_KEY` kosong atau `LLM_ENABLED=false` | Isi key, restart |
 | `ringkasan.alasan = "llm_error"` | Gemini tidak terjangkau, key salah, atau nama model dihentikan | Lihat log `prakiraan.summary`; cek `GEMINI_MODEL` |
-| `ringkasan.alasan = "gagal_guardrail"` | LLM salah angka/melewatkan peringatan | Wajar sesekali; sering terjadi berarti perketat prompt di `summary.py` |
+| `ringkasan.alasan = "gagal_guardrail"` | LLM salah angka/melewatkan peringatan | Wajar sesekali; bila sering terjadi, perketat prompt di `summary.py` |
 | 401 | Header `X-API-Key` hilang/salah | Cek `API_KEYS` |
 | Browser memblokir (CORS) | Origin belum terdaftar | Isi `CORS_ORIGINS` |
