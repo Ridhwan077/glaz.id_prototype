@@ -40,7 +40,7 @@ def ringkasan_templat(h: HasilPrakiraan) -> str:
     r = h.rentang_booking
     teks = [
         f"Perkiraan booking minggu {format_tgl(h.target_week_start)} sampai {format_tgl(akhir)}: "
-        f"sekitar {h.predicted_bookings:.1f} booking, dengan rentang {int(r.tingkat * 100)}% antara {r.bawah} dan {r.atas}. "
+        f"sekitar {f'{h.predicted_bookings:.1f}'.replace('.', ',')} booking, dengan rentang {int(r.tingkat * 100)}% antara {r.bawah} dan {r.atas}. "
         f"Tingkat keyakinan: {h.tingkat_keyakinan}."
     ]
     if h.estimated_revenue_idr is not None:
@@ -151,8 +151,10 @@ def angka_diizinkan(payload: Dict) -> set:
         if 0 < x <= 1:
             ok.add(round(x * 100))  # 0.8 -> 80%
 
-    def jalan(v):
+    def jalan(v, kunci: Optional[str] = None):
         if v is None or isinstance(v, bool):
+            return
+        if kunci in ("mulai", "akhir", "tanggal"):
             return
         if isinstance(v, (int, float)):
             tambah(v)
@@ -160,8 +162,8 @@ def angka_diizinkan(payload: Dict) -> set:
             for a in ekstrak_angka(v):
                 tambah(a)
         elif isinstance(v, dict):
-            for x in v.values():
-                jalan(x)
+            for k, x in v.items():
+                jalan(x, k)
         elif isinstance(v, list):
             for x in v:
                 jalan(x)

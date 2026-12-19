@@ -6,13 +6,11 @@ import {
   Receipt,
   Car,
   Wrench,
-  CheckCircle2,
   AlertTriangle,
   Wallet,
   ArrowRight,
   Loader2,
   Clock,
-  MapPin,
   ShieldCheck,
   Check,
   Link2,
@@ -25,11 +23,10 @@ import {
 import { dashboardAPI, financeAPI, bookingLinkAPI, bookingRequestAPI, serviceAPI, staffAPI, appSettingAPI } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
-import { numberSetting } from '../utils/bookingHelpers';
+import { numberSetting, formatTimeRange, getLocalIsoDate } from '../utils/bookingHelpers';
 import LicensePlate from '../components/ui/LicensePlate';
 import Modal from '../components/ui/Modal';
 import Button from '../components/ui/Button';
-import Input from '../components/ui/Input';
 import { useToast } from '../components/ui/Toast';
 
 export default function Dashboard() {
@@ -80,8 +77,8 @@ export default function Dashboard() {
     try {
       const res = await dashboardAPI.getOwnerDashboard();
       setData(res.data);
-    } catch (err) {
-      console.error('Failed to load dashboard:', err);
+    } catch {
+      showToast('Gagal memuat data dashboard', 'error');
     } finally {
       setLoading(false);
     }
@@ -145,7 +142,7 @@ export default function Dashboard() {
         category: expenseForm.category,
         description: expenseForm.description,
         notes: expenseForm.notes,
-        transactionDate: new Date().toISOString().split('T')[0],
+        transactionDate: getLocalIsoDate(),
       });
       showToast('Pengeluaran berhasil dicatat', 'success');
       setExpenseModalOpen(false);
@@ -546,19 +543,23 @@ export default function Dashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50 text-sm">
-              {todaySchedules.map((schedule) => {
+              {todaySchedules.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-xs text-text-muted">
+                    Tidak ada jadwal layanan untuk hari ini.
+                  </td>
+                </tr>
+              ) : (
+              todaySchedules.map((schedule) => {
                 const hasStaff = schedule.assignedStaff && schedule.assignedStaff.length > 0;
                 const staffNames = hasStaff
                   ? schedule.assignedStaff.map((s) => s.fullName).join(' & ')
                   : null;
 
-                const timeStart = schedule.startTime ? schedule.startTime.substring(0, 5) : '09:00';
-                // Calculate end time
-                const [h, m] = timeStart.split(':').map(Number);
-                const durHours = schedule.estimatedDurationHours || 3;
-                const endH = Math.floor(h + durHours) % 24;
-                const endM = Math.floor(m + (durHours % 1) * 60) % 60;
-                const timeEnd = `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
+                const timeRange = formatTimeRange(
+                  schedule.startTime,
+                  schedule.estimatedDurationHours || 3
+                );
 
                 return (
                   <tr
@@ -568,7 +569,7 @@ export default function Dashboard() {
                   >
                     {/* Jam Layanan */}
                     <td className="py-4 px-6 font-mono text-xs text-text-primary whitespace-nowrap">
-                      {timeStart} – {timeEnd}
+                      {timeRange}
                     </td>
 
                     {/* Pelanggan & Kontak */}
@@ -624,7 +625,7 @@ export default function Dashboard() {
                     </td>
                   </tr>
                 );
-              })}
+              }))}
             </tbody>
           </table>
         </div>

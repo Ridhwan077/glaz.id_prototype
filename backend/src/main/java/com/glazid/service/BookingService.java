@@ -43,6 +43,12 @@ public class BookingService {
 
         if (search != null && !search.trim().isEmpty()) {
             bookings = bookingRepository.searchBookings(search.trim());
+            if (date != null && !date.trim().isEmpty()) {
+                LocalDate parsedDate = LocalDate.parse(date.trim());
+                bookings = bookings.stream()
+                        .filter(b -> parsedDate.equals(b.getBookingDate()))
+                        .collect(Collectors.toList());
+            }
         } else if (date != null && !date.trim().isEmpty()) {
             LocalDate parsedDate = LocalDate.parse(date.trim());
             bookings = bookingRepository.findByBookingDateOrderByStartTimeAsc(parsedDate);
@@ -218,6 +224,9 @@ public class BookingService {
 
         Vehicle vehicle = vehicleRepository.findById(request.getVehicleId())
                 .orElseThrow(() -> new IllegalArgumentException("Kendaraan tidak ditemukan dengan ID: " + request.getVehicleId()));
+        if (vehicle.getCustomer() != null && !vehicle.getCustomer().getId().equals(customer.getId())) {
+            throw new IllegalArgumentException("Kendaraan yang dipilih bukan milik pelanggan tersebut");
+        }
 
         ServicePackage pkg = packageRepository.findById(request.getPackageId())
                 .orElseThrow(() -> new IllegalArgumentException("Paket tidak ditemukan dengan ID: " + request.getPackageId()));
@@ -257,6 +266,9 @@ public class BookingService {
             try {
                 status = Booking.BookingStatus.valueOf(request.getStatus().toUpperCase());
             } catch (IllegalArgumentException ignored) {}
+        }
+        if (status == Booking.BookingStatus.DONE) {
+            throw new IllegalArgumentException("Booking baru tidak dapat langsung dibuat dengan status DONE");
         }
 
         // 5. Estimated duration
@@ -312,6 +324,9 @@ public class BookingService {
     public BookingDto updateBooking(Long id, BookingRequest request) {
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Booking tidak ditemukan dengan ID: " + id));
+        if (booking.getStatus() == Booking.BookingStatus.DONE) {
+            throw new IllegalStateException("Booking yang sudah selesai (DONE) tidak dapat diubah lagi");
+        }
 
         if (request.getCustomerId() != null) {
             Customer customer = customerRepository.findById(request.getCustomerId())
@@ -323,6 +338,11 @@ public class BookingService {
             Vehicle vehicle = vehicleRepository.findById(request.getVehicleId())
                     .orElseThrow(() -> new IllegalArgumentException("Kendaraan tidak ditemukan"));
             booking.setVehicle(vehicle);
+        }
+        if (booking.getVehicle() != null && booking.getCustomer() != null
+                && booking.getVehicle().getCustomer() != null
+                && !booking.getVehicle().getCustomer().getId().equals(booking.getCustomer().getId())) {
+            throw new IllegalArgumentException("Kendaraan yang dipilih bukan milik pelanggan tersebut");
         }
 
         if (request.getPackageId() != null) {
@@ -418,7 +438,7 @@ public class BookingService {
 
     @Transactional
     public BookingDto updateStatus(Long id, String newStatusStr, String username) {
-        Booking booking = bookingRepository.findById(id)
+        Booking booking = bookingRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new IllegalArgumentException("Booking tidak ditemukan dengan ID: " + id));
 
         // Anti-BOLA: STAFF can only update status of bookings assigned to them
@@ -431,9 +451,22 @@ public class BookingService {
             throw new IllegalArgumentException("Status tidak valid: " + newStatusStr);
         }
 
-        // Prevent STAFF from cancelling bookings
-        if (newStatus == Booking.BookingStatus.CANCELLED && isStaffUser(username)) {
-            throw new AccessDeniedException("Hanya Owner yang dapat membatalkan booking");
+        // State-machine guard: DONE bookings are immutable to protect frozen payouts & CASH_IN records
+        if (booking.getStatus() == Booking.BookingStatus.DONE && newStatus != Booking.BookingStatus.DONE) {
+            throw new IllegalStateException("Status booking yang sudah selesai (DONE) tidak dapat diubah kembali");
+        }
+        if (booking.getStatus() == newStatus) {
+            return toDto(booking);
+        }
+
+        // Prevent STAFF from cancelling bookings or skipping IN_PROGRESS step
+        if (isStaffUser(username)) {
+            if (newStatus == Booking.BookingStatus.CANCELLED) {
+                throw new AccessDeniedException("Hanya Owner yang dapat membatalkan booking");
+            }
+            if (newStatus == Booking.BookingStatus.DONE && booking.getStatus() != Booking.BookingStatus.IN_PROGRESS) {
+                throw new IllegalStateException("Mulai pengerjaan (IN_PROGRESS) terlebih dahulu sebelum menandai selesai (DONE)");
+            }
         }
 
         // RULE: Require at least 1 assigned technician before moving to DONE
@@ -442,7 +475,7 @@ public class BookingService {
                 throw new IllegalArgumentException("Minimal 1 teknisi harus ditugaskan sebelum booking diselesaikan (DONE)");
             }
             if (booking.getCompletedAt() == null) {
-                booking.setCompletedAt(LocalDateTime.now());
+                booking.setCompletedAt(LocalDateTime.now(java.time.ZoneId.of("Asia/Jakarta")));
             }
         }
 
@@ -468,7 +501,7 @@ public class BookingService {
                                      saved.getCustomer().getName() + " (" +
                                      saved.getServicePackage().getName() + ")")
                         .notes("Otomatis dicatat saat status booking menjadi SELESAI (DONE)")
-                        .transactionDate(LocalDate.now())
+                        .transactionDate(LocalDate.now(java.time.ZoneId.of("Asia/Jakarta")))
                         .recordedBy(recorder)
                         .build();
 
@@ -646,7 +679,7 @@ public class BookingService {
         double globalRate = appSettingService.getGlobalCommissionRate();
         double travelAllowance = 0.0;
         if (booking.getLocation() == Booking.BookingLocation.HOME_SERVICE) {
-            if (booking.getTravelFee() != null && booking.getTravelFee() > 0) {
+            if (booking.getTravelFee() != null) {
                 travelAllowance = booking.getTravelFee();
             } else {
                 travelAllowance = appSettingService.calculateTravelFee(booking.getDistanceKm());

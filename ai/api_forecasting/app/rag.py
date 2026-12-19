@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import re
+import threading
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -86,12 +87,12 @@ KATA_KUNCI_USAHA = {
     "pendapatan", "omzet", "omset", "revenue", "income", "sales", "buku kas", "kas", "cash", "pemasukan", "pengeluaran", "expense", "expenses", "spending", "transaksi", "transactions",
     "keuangan", "finansial", "finance", "financial", "uang", "duit", "saldo", "arus kas", "cash in", "cash out", "cash flow", "cashflow",
     "net", "surplus", "defisit", "rugi", "untung", "profit", "margin", "beban", "laba", "bersih", "kotor", "selisih",
-    "operasional", "chemical", "logistik", "terlaris", "laris", "favorit", "top", "best", "popular", "tren", "trend", "trends", "proyeksi", "projection",
+    "operasional", "chemical", "logistik", "terlaris", "laris", "favorit", "popular", "tren", "trend", "trends", "proyeksi", "projection",
     "kinerja", "performa", "performance", "evaluasi", "insight", "summary", "ringkasan", "overview", "report", "laporan", "rekapan", "statistik",
     "bulan", "bulanan", "month", "monthly", "minggu", "mingguan", "week", "weekly", "tahun", "tahunan", "year", "yearly", "hari", "harian", "daily", "periode", "period",
     "this month", "last month", "this week", "next week", "bulan ini", "bulan lalu", "minggu ini", "minggu depan", "tahun ini", "all time", "overall", "sepanjang", "keseluruhan",
     "januari", "februari", "maret", "april", "mei", "juni", "juli", "agustus", "september", "oktober", "november", "desember",
-    "jan", "feb", "mar", "apr", "may", "jun", "jul", "agu", "aug", "sep", "okt", "oct", "nov", "des", "dec",
+    "jan", "feb", "mar", "apr", "jun", "jul", "agu", "aug", "sep", "okt", "oct", "nov", "des", "dec",
     "pipeline", "jatuh tempo", "rekap", "catatan", "rekam", "records", "history", "nominal", "rupiah", "idr", "rp",
     "kpi", "dasbor", "dashboard", "avg_order_value", "aov", "average", "final_price", "service_price", "travel_fee",
     "prakiraan", "forecast", "prediksi", "predict", "rentang", "keyakinan", "wape", "mae",
@@ -102,13 +103,15 @@ KATA_KUNCI_USAHA = {
 
 
 KATA_KUNCI_LUAR_USAHA = {
-    "cuaca", "weather", "hujan", "suhu", "iklim", "gempa", "bitcoin", "ethereum", "kripto", "crypto",
+    "cuaca", "weather", "suhu", "iklim", "gempa", "bitcoin", "ethereum", "kripto", "crypto",
     "saham", "stocks", "forex", "inflasi", "suku bunga", "presiden", "president", "menteri", "pemilu", "politik", "politics",
-    "piala dunia", "fifa", "sepak bola", "resep", "recipe", "masak", "nasi goreng", "film", "movie", "horor",
+    "piala dunia", "fifa", "sepak bola", "resep", "recipe", "masak", "nasi goreng", "film", "movie", "movies", "horor",
     "musik", "lagu", "song", "meretas", "hack", "wifi", "relativitas", "einstein", "cabai",
     "menanam", "terjemahkan", "translate", "bahasa jepang", "bahasa inggris", "python", "javascript",
     "array", "algoritma", "algorithm", "capital of", "tell me a joke", "joke", "jokes",
 }
+
+KATA_KONTEKSTUAL_CUACA = {"hujan"}
 
 KATA_TANYA_KONTEKSTUAL = {
     "bagaimana", "gimana", "kenapa", "mengapa", "jelaskan", "ringkas", "rangkum", "rangkuman", "banding", "perbandingan",
@@ -137,6 +140,8 @@ def cek_di_luar_konteks(
         (kw in teks) if (" " in kw or "-" in kw) else (kw in kata_tunggal)
         for kw in KATA_KUNCI_USAHA
     )
+    if any(kw in kata_tunggal for kw in KATA_KONTEKSTUAL_CUACA) and not cocok_kata:
+        return True
     if cocok_kata:
         return False
     if memiliki_prakiraan or memiliki_keuangan:
@@ -177,7 +182,7 @@ CONTOH 3 (Insight Data Keuangan Aktual):
 Pertanyaan: Bagaimana ringkasan pemasukan, pengeluaran, dan layanan terlaris bulan ini?
 Keluaran JSON:
 {
-  "ringkasan_jawaban": "Pada periode aktif Dec 2026 tercatat pemasukan Rp 14.500.000, pengeluaran Rp 2.150.000, sehingga net cash flow Rp 12.350.000 dengan total payout teknisi Rp 1.850.000. Layanan penyumbang pendapatan terbesar bulan ini adalah Coating Plus (3 unit, Rp 9.900.000).",
+  "ringkasan_jawaban": "Pada periode aktif Des 2026 tercatat pemasukan Rp 14.500.000, pengeluaran Rp 2.150.000, sehingga net cash flow Rp 12.350.000 dengan total payout teknisi Rp 1.850.000. Layanan penyumbang pendapatan terbesar bulan ini adalah Coating Plus (3 unit, Rp 9.900.000).",
   "tindak_lanjut": [
     "Pantau kategori pengeluaran terbesar agar margin kas tetap terjaga menjelang akhir bulan.",
     "Tindak lanjuti reminder maintenance yang jatuh tempo dalam 30 hari ke depan sebagai peluang order berulang."
@@ -551,8 +556,9 @@ class LayananRAG:
         self._store = buat_vector_store(settings)
         self._gemini_client = None
         self._gemini_types = None
+        self._lock = threading.RLock()
 
-        if generator is None and settings.rag_provider in ("auto", "gemini") and settings.gemini_api_key:
+        if generator is None and settings.llm_enabled and settings.rag_provider in ("auto", "gemini") and settings.gemini_api_key:
             try:
                 from google import genai
                 from google.genai import types
@@ -581,25 +587,26 @@ class LayananRAG:
         return self._embedder.nama
 
     def reindex(self, chunks: Optional[List[DokumenChunk]] = None) -> int:
-        if chunks is not None:
-            self._chunks = chunks
-        else:
-            self._chunks = muat_dokumen_proyek(self.s)
-        if not self._chunks:
-            return 0
-        try:
-            embs = self._embedder.embed([f"{c.judul}\n{c.teks}" for c in self._chunks])
-        except Exception as e:
-            log.warning("Embedding gagal saat reindex, fallback ke HashingEmbedder: %s", e)
-            self._embedder = HashingEmbedder()
-            embs = self._embedder.embed([f"{c.judul}\n{c.teks}" for c in self._chunks])
-        try:
-            self._store.indeks(self._chunks, embs)
-        except Exception as e:
-            log.warning("Vector store %s gagal mengindeks, fallback ke NumPy: %s", self._store.nama, e)
-            self._store = NumpyVectorStore()
-            self._store.indeks(self._chunks, embs)
-        return len(self._chunks)
+        with self._lock:
+            if chunks is not None:
+                self._chunks = chunks
+            else:
+                self._chunks = muat_dokumen_proyek(self.s)
+            if not self._chunks:
+                return 0
+            try:
+                embs = self._embedder.embed([f"{c.judul}\n{c.teks}" for c in self._chunks])
+            except Exception as e:
+                log.warning("Embedding gagal saat reindex, fallback ke HashingEmbedder: %s", e)
+                self._embedder = HashingEmbedder()
+                embs = self._embedder.embed([f"{c.judul}\n{c.teks}" for c in self._chunks])
+            try:
+                self._store.indeks(self._chunks, embs)
+            except Exception as e:
+                log.warning("Vector store %s gagal mengindeks, fallback ke NumPy: %s", self._store.nama, e)
+                self._store = NumpyVectorStore()
+                self._store.indeks(self._chunks, embs)
+            return len(self._chunks)
 
     def _bangun_prompt(
         self,
@@ -731,14 +738,30 @@ class LayananRAG:
 
     def tanya(self, req: PermintaanRAG) -> ResponsRAG:
         top_k = req.top_k or self.s.rag_top_k
-        try:
-            q_vec = self._embedder.embed([req.pertanyaan])[0]
-        except Exception as e:
-            log.warning("Embedding pertanyaan gagal (%s), fallback ke HashingEmbedder: %s", self._embedder.nama, e)
-            self._embedder = HashingEmbedder()
-            self.reindex(self._chunks)
-            q_vec = self._embedder.embed([req.pertanyaan])[0]
-        hasil_cari = self._store.cari(q_vec, top_k=top_k)
+        with self._lock:
+            backend_vektor_aktif = self._store.nama
+            backend_embedding_aktif = self._embedder.nama
+            chunks_snapshot = list(self._chunks)
+            try:
+                q_vec = self._embedder.embed([req.pertanyaan])[0]
+                hasil_cari = self._store.cari(q_vec, top_k=top_k)
+            except Exception as e:
+                log.warning(
+                    "Embedding pertanyaan gagal (%s), fallback sementara ke HashingEmbedder untuk permintaan ini: %s",
+                    self._embedder.nama,
+                    e,
+                )
+                temp_embedder = HashingEmbedder()
+                temp_store = NumpyVectorStore()
+                if chunks_snapshot:
+                    temp_embs = temp_embedder.embed([f"{c.judul}\n{c.teks}" for c in chunks_snapshot])
+                    temp_store.indeks(chunks_snapshot, temp_embs)
+                    q_vec = temp_embedder.embed([req.pertanyaan])[0]
+                    hasil_cari = temp_store.cari(q_vec, top_k=top_k)
+                else:
+                    hasil_cari = []
+                backend_vektor_aktif = temp_store.nama
+                backend_embedding_aktif = temp_embedder.nama
 
         if cek_di_luar_konteks(
             req.pertanyaan,
@@ -750,8 +773,8 @@ class LayananRAG:
                 jawaban=PESAN_PENOLAKAN_SOPAN,
                 sumber="out_of_context",
                 model_llm=None,
-                backend_vektor=self._store.nama,
-                backend_embedding=self._embedder.nama,
+                backend_vektor=backend_vektor_aktif,
+                backend_embedding=backend_embedding_aktif,
                 konteks=[],
             )
 
@@ -807,7 +830,7 @@ class LayananRAG:
                 sumber=c.sumber,
                 judul=c.judul,
                 skor=round(skor, 4),
-                cuplikan=c.teks[:280],
+                cuplikan=(c.teks[:277].rstrip() + "...") if len(c.teks) > 280 else c.teks,
             )
             for c, skor in hasil_cari
         ]
@@ -815,7 +838,7 @@ class LayananRAG:
             jawaban=jawaban,
             sumber=sumber_gen,
             model_llm=model_llm,
-            backend_vektor=self._store.nama,
-            backend_embedding=self._embedder.nama,
+            backend_vektor=backend_vektor_aktif,
+            backend_embedding=backend_embedding_aktif,
             konteks=konteks_api,
         )

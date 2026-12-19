@@ -45,7 +45,7 @@ AREA_RULES = [
     ]),
     ("Jakarta Utara", [
         "jakut", "jakarta utara", "kelapa gading", "kg", "pik", "pantai indah kapuk",
-        "pluit", "sunter", "muara karang", "anjol", "tanjung priok", "pademangan",
+        "pluit", "sunter", "muara karang", "ancol", "anjol", "tanjung priok", "pademangan",
         "koja", "cilincing",
     ]),
     ("Jakarta Timur", [
@@ -124,8 +124,6 @@ def load_ics_events(path):
             raw_k, raw_v = line.split(":", 1)
             key = raw_k.split(";")[0].strip()
             ev[key] = normalize_unicode(raw_v.strip())
-            if key == "DTSTART":
-                ev["_dtstart_key"] = raw_k.strip()
         events.append(ev)
     return events
 
@@ -330,7 +328,6 @@ def extract_summary_fields(summary_raw):
         "service_raw": service,
         "location_raw": location,
         "price_raw": price_str,
-        "has_maps_link": bool(re.search(r"https?://", s_clean, re.I)),
         "staff_tags": extract_staff_tags(s_clean),
     }
 
@@ -375,7 +372,8 @@ def extract_car_and_size(car_raw, summary_clean):
 
 def classify_service(service_raw, summary_clean):
     """Kelompokkan teks layanan ke dalam kategori layanan utama GLAZ.ID."""
-    low = ((service_raw or "") + " " + summary_clean.splitlines()[0]).lower()
+    first_line = summary_clean.splitlines()[0] if summary_clean and summary_clean.splitlines() else ""
+    low = ((service_raw or "") + " " + first_line).lower()
     if re.search(r"\b(repair|baret|blur|komplain|claim|garansi)\b", low):
         return "Warranty / Repair Visit"
     if re.search(r"\b(ppf)\b", low):
@@ -412,7 +410,9 @@ def is_internal_admin_event(ev, s_clean):
         r"(Nama|Mobil|Service|Lokasi|@|Coating|MW|PPF|Wash|Promo)", s_clean, re.I
     ):
         return True
-    return bool(re.match(r"^(UPLOAD STORY|EDIT VIDEO|REMIND|REMINDER|MEETING WITH|[A-Z]+ [A-Z]+ 75\b)", su))
+    if re.search(r"\b(KACA\s*FILM|SOLAR\s*GARD|V-?KOOL|COATING|PPF|MW|WASH|TINT)\b", su):
+        return False
+    return bool(re.match(r"^(UPLOAD STORY|EDIT VIDEO|REMIND|REMINDER|MEETING WITH)", su))
 
 
 def mask_text(text):

@@ -241,7 +241,7 @@ export default function StaffDashboard() {
             <div>
               <h2 className="text-sm font-heading font-bold text-text-primary">Tugas Tersedia</h2>
               <p className="text-[11px] text-text-muted mt-0.5">
-                Pekerjaan yang belum ditugaskan owner — ambil untuk dikerjakan (siapa cepat).
+                Pekerjaan yang belum ditugaskan - ambil untuk segera dikerjakan.
               </p>
             </div>
           </div>

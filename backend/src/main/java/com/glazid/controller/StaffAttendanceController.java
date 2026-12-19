@@ -3,6 +3,7 @@ package com.glazid.controller;
 import com.glazid.dto.StaffAttendanceDto;
 import com.glazid.dto.StaffAttendanceRequest;
 import com.glazid.service.StaffAttendanceService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
@@ -32,7 +33,7 @@ public class StaffAttendanceController {
 
     @PostMapping("/check-in")
     public ResponseEntity<StaffAttendanceDto> checkIn(
-            @RequestBody(required = false) StaffAttendanceRequest request,
+            @Valid @RequestBody(required = false) StaffAttendanceRequest request,
             Authentication authentication) {
         String username = authentication != null ? authentication.getName() : null;
         return ResponseEntity.ok(attendanceService.checkIn(request, username));
@@ -40,7 +41,7 @@ public class StaffAttendanceController {
 
     @PostMapping("/check-out")
     public ResponseEntity<StaffAttendanceDto> checkOut(
-            @RequestBody(required = false) StaffAttendanceRequest request,
+            @Valid @RequestBody(required = false) StaffAttendanceRequest request,
             Authentication authentication) {
         String username = authentication != null ? authentication.getName() : null;
         return ResponseEntity.ok(attendanceService.checkOut(request, username));

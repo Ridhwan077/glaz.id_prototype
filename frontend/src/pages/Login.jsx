@@ -48,7 +48,7 @@ export default function Login() {
 
     try {
       const userData = await login(username, password);
-      showToast(`Selamat datang kembali, ${userData.fullName}!`, 'success');
+      showToast(`Selamat datang kembali, ${userData?.fullName || username}!`, 'success');
       navigate('/');
     } catch (err) {
       const msg = err.response?.data?.message || 'Gagal masuk. Periksa username dan password Anda.';
@@ -70,31 +70,23 @@ export default function Login() {
       <div className="absolute top-5 right-5 z-20 flex items-center gap-3">
         <div
           className={`flex items-center gap-2 px-3 py-1 rounded border text-[11px] font-label ${
-            systemOnline === null
-              ? 'border-border text-text-muted'
-              : systemOnline
-                ? 'border-success/40 text-success'
-                : 'border-danger/40 text-danger'
+            systemOnline
+              ? 'border-success/40 text-success'
+              : 'border-danger/40 text-danger'
           }`}
           title={
-            systemOnline === null
-              ? 'Memeriksa koneksi sistem…'
-              : systemOnline
-                ? 'Sistem & database terhubung'
-                : 'Sistem atau database tidak terhubung'
+            systemOnline
+              ? 'Sistem & database terhubung'
+              : 'Sistem atau database tidak terhubung'
           }
         >
           <span
             className={`h-1.5 w-1.5 rounded-full ${
-              systemOnline === null ? 'bg-text-muted' : systemOnline ? 'bg-success' : 'bg-danger'
+              systemOnline ? 'bg-success' : 'bg-danger'
             }`}
           />
           <span>
-            {systemOnline === null
-              ? 'Memeriksa…'
-              : systemOnline
-                ? 'Sistem Aktif'
-                : 'Sistem Tidak Terhubung'}
+            {systemOnline ? 'Sistem Aktif' : 'Sistem Tidak Terhubung'}
           </span>
         </div>
         <ThemeToggle />

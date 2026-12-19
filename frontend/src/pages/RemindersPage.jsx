@@ -187,7 +187,7 @@ export default function RemindersPage() {
         <Info className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" />
         <span>
           Reminder dibuat otomatis ketika booking berstatus <strong>DONE</strong> dan paketnya memiliki
-          interval maintenance. Sesuai usulan, pesan disiapkan untuk <strong>ditinjau owner</strong> sebelum
+          interval maintenance. Pesan disiapkan untuk <strong>ditinjau owner</strong> sebelum
           dikirim ke pelanggan.
         </span>
       </div>

@@ -1,11 +1,11 @@
-"""Unit test untuk modul app.ics_parser (3 fitur, tanpa fitur libur)."""
+"""Unit test untuk modul scripts.ics_parser (3 fitur, tanpa fitur libur)."""
 import datetime
 import unittest
 
 import numpy as np
 import pandas as pd
 
-from app.ics_parser import (
+from scripts.ics_parser import (
     FEATURES,
     add_forecast_features,
     assign_event_role,

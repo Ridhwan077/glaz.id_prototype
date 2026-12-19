@@ -37,6 +37,12 @@ public class FinanceService {
             list = cashTransactionRepository.findByTransactionDateBetweenOrderByTransactionDateDesc(startDate, endDate);
         } else {
             list = cashTransactionRepository.findAllByOrderByTransactionDateDescCreatedAtDesc();
+            if (startDate != null) {
+                list = list.stream().filter(tx -> tx.getTransactionDate() != null && !tx.getTransactionDate().isBefore(startDate)).collect(Collectors.toList());
+            }
+            if (endDate != null) {
+                list = list.stream().filter(tx -> tx.getTransactionDate() != null && !tx.getTransactionDate().isAfter(endDate)).collect(Collectors.toList());
+            }
         }
 
         if (type != null && !type.trim().isEmpty() && !type.equalsIgnoreCase("ALL")) {
@@ -52,7 +58,7 @@ public class FinanceService {
     @Transactional(readOnly = true)
     public Map<String, Object> getDailySummary(LocalDate date) {
         if (date == null) {
-            date = LocalDate.now();
+            date = LocalDate.now(java.time.ZoneId.of("Asia/Jakarta"));
         }
 
         List<CashTransaction> transactions = cashTransactionRepository.findByTransactionDate(date);

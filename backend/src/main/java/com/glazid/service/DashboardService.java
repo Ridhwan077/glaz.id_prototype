@@ -30,13 +30,13 @@ public class DashboardService {
     private final StaffRepository staffRepository;
     private final BookingService bookingService;
 
-    private static final Locale ID_LOCALE = new Locale("id", "ID");
+    private static final Locale ID_LOCALE = Locale.of("id", "ID");
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", ID_LOCALE);
 
     @Transactional(readOnly = true)
     public DashboardOwnerDto getOwnerDashboard(LocalDate date) {
         if (date == null) {
-            date = LocalDate.now();
+            date = LocalDate.now(java.time.ZoneId.of("Asia/Jakarta"));
         }
 
         List<Booking> todayBookings = bookingRepository.findByBookingDateOrderByStartTimeAsc(date);
@@ -67,7 +67,16 @@ public class DashboardService {
                 .filter(b -> b.getNotes() != null && b.getNotes().toLowerCase().contains("reschedule"))
                 .count();
 
-        int followUpCount = unassignedStaffCount + rescheduledCount;
+        int followUpCount = (int) todayBookings.stream()
+                .filter(b -> {
+                    boolean isUnassigned = b.getAssignedStaff().isEmpty()
+                            && b.getStatus() != Booking.BookingStatus.DONE
+                            && b.getStatus() != Booking.BookingStatus.CANCELLED;
+                    boolean isRescheduled = b.getNotes() != null
+                            && b.getNotes().toLowerCase().contains("reschedule");
+                    return isUnassigned || isRescheduled;
+                })
+                .count();
 
         // 5. Schedules list
         List<BookingDto> todayScheduleDtos = todayBookings.stream()

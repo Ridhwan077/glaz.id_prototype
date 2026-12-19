@@ -75,7 +75,7 @@ public class AiForecastClientService {
                     .body(ForecastResponse.class);
 
             if (response == null) {
-                throw new AiServiceException("Model AI mengembalikan respons kosong dari " + targetUrl);
+                throw new AiServiceException("Model AI mengembalikan respons kosong");
             }
 
             saveLog(response);
@@ -83,13 +83,13 @@ public class AiForecastClientService {
         } catch (HttpClientErrorException ex) {
             log.warn("FastAPI menolak request ({}) di {}: {}", ex.getStatusCode(), targetUrl, ex.getResponseBodyAsString());
             throw new AiServiceException(
-                    "Model AI menolak request (HTTP " + ex.getStatusCode().value() + "): " + ex.getResponseBodyAsString(),
+                    "Model AI menolak request (HTTP " + ex.getStatusCode().value() + ").",
                     ex
             );
         } catch (RestClientException ex) {
             log.error("Gagal menghubungi service model AI di {}: {}", targetUrl, ex.getMessage());
             throw new AiServiceException(
-                    "Gagal terhubung ke service model AI di " + targetUrl + ": " + ex.getMessage(),
+                    "Layanan model AI sedang tidak dapat dihubungi.",
                     ex
             );
         }
@@ -130,7 +130,7 @@ public class AiForecastClientService {
                     .body(RagAskResponse.class);
 
             if (response == null) {
-                throw new AiServiceException("Layanan RAG AI mengembalikan respons kosong dari " + targetUrl);
+                throw new AiServiceException("Layanan RAG AI mengembalikan respons kosong");
             }
             response.setKeuanganIncluded(financialContext != null);
             response.setPeriodeKeuangan(periodeLabel);
@@ -138,13 +138,13 @@ public class AiForecastClientService {
         } catch (HttpClientErrorException ex) {
             log.warn("FastAPI RAG menolak request ({}) di {}: {}", ex.getStatusCode(), targetUrl, ex.getResponseBodyAsString());
             throw new AiServiceException(
-                    "Layanan RAG AI menolak request (HTTP " + ex.getStatusCode().value() + "): " + ex.getResponseBodyAsString(),
+                    "Layanan RAG AI menolak request (HTTP " + ex.getStatusCode().value() + ").",
                     ex
             );
         } catch (RestClientException ex) {
             log.error("Gagal menghubungi layanan RAG AI di {}: {}", targetUrl, ex.getMessage());
             throw new AiServiceException(
-                    "Gagal terhubung ke layanan RAG AI di " + targetUrl + ": " + ex.getMessage(),
+                    "Layanan RAG AI sedang tidak dapat dihubungi.",
                     ex
             );
         }
@@ -168,7 +168,8 @@ public class AiForecastClientService {
 
             return spec.retrieve().body(Map.class);
         } catch (RestClientException ex) {
-            throw new AiServiceException("Gagal memanggil /v1/model-info: " + ex.getMessage(), ex);
+            log.error("Gagal memanggil /v1/model-info di {}: {}", targetUrl, ex.getMessage());
+            throw new AiServiceException("Gagal memuat informasi model AI.", ex);
         }
     }
 
@@ -200,8 +201,9 @@ public class AiForecastClientService {
             result.put("aiServiceReachable", true);
             result.put("aiServiceHealth", remote);
         } catch (RestClientException ex) {
+            log.error("Gagal mengecek /health AI di {}: {}", healthUrl, ex.getMessage());
             result.put("aiServiceReachable", false);
-            result.put("aiServiceError", ex.getMessage());
+            result.put("aiServiceError", "Layanan AI tidak dapat dihubungi");
         }
         return result;
     }
@@ -306,7 +308,7 @@ public class AiForecastClientService {
                 .predictedBookings(9.03)
                 .rentangBooking(BookingRange.builder().tingkat(0.8).bawah(4).atas(14).build())
                 .avgOrderValueIdr(1768797L)
-                .estimatedRevenueIdr(15966666L)
+                .estimatedRevenueIdr(15972237L)
                 .rentangRevenue(RevenueRange.builder().tingkat(0.8).bawahIdr(7100000L).atasIdr(24800000L).build())
                 .dailyEstimate(daily)
                 .tingkatKeyakinan("rendah")

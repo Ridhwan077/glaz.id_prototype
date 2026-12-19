@@ -19,7 +19,7 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 
 /**
- * Builds a compact, privacy-safe (zero PII) financial and operational snapshot from MySQL
+ * Builds a compact, anonymized (no customer phone/address/plate) financial and operational snapshot
  * so the Gen AI RAG service can answer owner questions about actual GLAZ.ID studio finances.
  */
 @Service
@@ -295,18 +295,24 @@ public class FinanceAiContextService {
     private Map<String, Object> buildReminderPipeline(LocalDate today) {
         List<MaintenanceReminder> pending = maintenanceReminderRepository
                 .findByStatusOrderByDueDateAsc(MaintenanceReminder.ReminderStatus.PENDING);
+        int overdue = 0;
         int d30 = 0;
         int d60 = 0;
         int d90 = 0;
         for (MaintenanceReminder r : pending) {
             if (r.getDueDate() == null) continue;
             long diff = r.getDueDate().toEpochDay() - today.toEpochDay();
-            if (diff <= 30) d30++;
-            if (diff <= 60) d60++;
-            if (diff <= 90) d90++;
+            if (diff < 0) {
+                overdue++;
+            } else {
+                if (diff <= 30) d30++;
+                if (diff <= 60) d60++;
+                if (diff <= 90) d90++;
+            }
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("total_pending", pending.size());
+        out.put("terlambat", overdue);
         out.put("jatuh_tempo_30_hari", d30);
         out.put("jatuh_tempo_60_hari", d60);
         out.put("jatuh_tempo_90_hari", d90);

@@ -67,7 +67,7 @@ export default function StaffManagement() {
     isActive: true,
   });
 
-  // Deactivate / reactivate
+  // Delete confirmation
   const [confirmTarget, setConfirmTarget] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
 
@@ -394,8 +394,9 @@ export default function StaffManagement() {
                 <div>
                   <div className="flex items-start justify-between mb-3">
                     <div className="w-10 h-10 rounded-full bg-primary/36 border border-primary/50 flex items-center justify-center text-sm font-heading font-bold text-secondary">
-                      {s.fullName
+                      {String(s.fullName || '?')
                         .split(' ')
+                        .filter(Boolean)
                         .map((n) => n[0])
                         .slice(0, 2)
                         .join('')}
@@ -665,6 +666,7 @@ export default function StaffManagement() {
               </label>
               <input
                 type="text"
+                required={!editingStaff}
                 value={staffForm.username}
                 onChange={(e) => setStaffForm({ ...staffForm, username: e.target.value })}
                 placeholder="ahmad.rizky"
@@ -679,6 +681,8 @@ export default function StaffManagement() {
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
+                  required={!editingStaff}
+                  minLength={staffForm.password ? 6 : undefined}
                   value={staffForm.password}
                   onChange={(e) => setStaffForm({ ...staffForm, password: e.target.value })}
                   placeholder={editingStaff ? 'Kosongkan jika tak diubah' : 'Min 6 karakter'}

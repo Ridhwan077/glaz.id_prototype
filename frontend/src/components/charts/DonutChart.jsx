@@ -19,18 +19,20 @@ export default function DonutChart({
   }
 
   const r = 15.9155;
-  let cumulative = 0;
+  const segments = rows.reduce((acc, d) => {
+    const pct = (d.value / total) * 100;
+    const prevEnd = acc.length ? acc[acc.length - 1].end : 0;
+    acc.push({ d, pct, offset: 100 - prevEnd, end: prevEnd + pct });
+    return acc;
+  }, []);
 
   return (
     <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:gap-6">
       <div className="relative flex-shrink-0" style={{ width: size, height: size }}>
         <svg viewBox="0 0 42 42" className="h-full w-full -rotate-90">
           <circle cx="21" cy="21" r={r} fill="none" stroke="var(--color-card-bg-alt)" strokeWidth={thickness} />
-          {rows.map((d, i) => {
-            const pct = (d.value / total) * 100;
+          {segments.map(({ d, pct, offset }, i) => {
             const dash = `${pct} ${100 - pct}`;
-            const offset = 100 - cumulative + 25;
-            cumulative += pct;
             return (
               <circle
                 key={`${d.label}-${i}`}

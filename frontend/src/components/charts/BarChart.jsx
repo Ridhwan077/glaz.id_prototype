@@ -22,7 +22,7 @@ export default function BarChart({
     );
   }
 
-  const ticks = Array.from({ length: tickCount + 1 }, (_, i) => (max * i) / tickCount);
+  const ticks = max === 0 ? [0] : Array.from({ length: tickCount + 1 }, (_, i) => (max * i) / tickCount);
 
   return (
     <div>

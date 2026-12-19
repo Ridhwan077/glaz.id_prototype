@@ -13,7 +13,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 
-from app.ics_parser import ics_to_forecast_request  # noqa: E402
+from scripts.ics_parser import ics_to_forecast_request  # noqa: E402
 
 
 def main() -> None:

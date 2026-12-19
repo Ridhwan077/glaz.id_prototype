@@ -44,7 +44,7 @@ Berisi angka acuan historis periode 3 Nov 2025 sampai 15 Nov 2026 (478 kunjungan
 | `porsi_hari` | object | Proporsi kunjungan Senin sampai Minggu (total = 1,0) | Turunan | Dipakai juga untuk memecah forecast mingguan ke harian |
 | `jam_tersibuk` | object | 3 jam mulai terbanyak beserta jumlah kunjungan | Data asli | Dari `verified_single_booking` |
 | `porsi_home_service` | float | Persentase kunjungan Home Service (%) | Turunan | 78,66% |
-| `porsi_layanan` | object | Persentase jumlah kunjungan tiap kategori layanan (%) | Turunan | Total 100,03% karena pembulatan satu desimal |
+| `porsi_layanan` | object | Persentase jumlah kunjungan tiap kategori layanan (%) | Turunan | Total 100,03% karena pembulatan dua desimal |
 | `median_nilai_order_idr` | int | Median total harga pesanan berharga (Rp) | Data asli | Rp1.800.000 (339 pesanan) |
 | `rata2_nilai_order_idr` | int | Rata-rata total harga pesanan berharga (Rp) | Data asli | Rp1.738.746 (339 pesanan) |
 | `median_uang_jalan_idr` | int | Median uang jalan pada pesanan yang dikenai uang jalan (Rp) | Data asli | Rp100.000 (89 pesanan) |

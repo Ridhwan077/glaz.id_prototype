@@ -1,25 +1,13 @@
 import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  CalendarCheck,
   Plus,
   Search,
-  Filter,
-  Calendar,
-  Clock,
-  Car,
-  User,
-  Users2,
-  DollarSign,
-  AlertCircle,
-  MoreVertical,
   Edit2,
   Trash2,
-  CheckCircle,
   RefreshCw,
   FileText,
   Receipt,
-  MapPin,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -46,7 +34,7 @@ const STATUS_ORDER = { PENDING: 0, SCHEDULED: 1, IN_PROGRESS: 2, DONE: 3, CANCEL
 export default function BookingList() {
   const [bookings, setBookings] = useState([]);
   const [staffList, setStaffList] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
 
   // Filters
   const [search, setSearch] = useState('');
@@ -79,6 +67,7 @@ export default function BookingList() {
 
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const { id: routeBookingId } = useParams();
 
   const fetchBookings = async () => {
     setLoading(true);
@@ -91,7 +80,7 @@ export default function BookingList() {
 
       const res = await bookingAPI.getAll(params);
       setBookings(res.data || []);
-    } catch (err) {
+    } catch {
       showToast('Gagal memuat daftar booking', 'error');
     } finally {
       setLoading(false);
@@ -109,10 +98,27 @@ export default function BookingList() {
     return () => clearTimeout(timer);
   }, [search, statusFilter, dateFilter, staffFilter]);
 
-  // Reset to the first page whenever the filters change.
+  // Reset to the first page and clear stale selections whenever the filters change.
   useEffect(() => {
     setPage(1);
+    setSelectedIds([]);
   }, [search, statusFilter, dateFilter, staffFilter]);
+
+  // Open detail modal when navigating directly to /booking/:id.
+  useEffect(() => {
+    if (!routeBookingId) return;
+    bookingAPI
+      .getById(routeBookingId)
+      .then((res) => {
+        if (res.data) {
+          setSelectedBooking(res.data);
+          setDetailModalOpen(true);
+        }
+      })
+      .catch(() => {
+        showToast('Detail booking tidak ditemukan', 'error');
+      });
+  }, [routeBookingId, showToast]);
 
   const handleStatusChange = async (id, newStatus) => {
     try {
@@ -120,7 +126,7 @@ export default function BookingList() {
       showToast(
         newStatus === 'DONE'
           ? 'Status berhasil diubah ke SELESAI. Transaksi Cash In otomatis tercatat!'
-          : `Status booking berhasil diperbarui ke ${newStatus}`,
+          : `Status booking berhasil diperbarui ke ${STATUS_LABEL[newStatus] || newStatus}`,
         'success'
       );
       fetchBookings();
@@ -273,7 +279,7 @@ export default function BookingList() {
           filename: `Daftar-Booking-${fileStamp()}`,
           sheetName: 'Booking',
           columns: bookingColumns,
-          rows: bookings,
+          rows: sortedBookings,
         });
       } else {
         await exportToPdf({
@@ -281,7 +287,7 @@ export default function BookingList() {
           title: 'Daftar Booking Pelanggan',
           subtitle: `Diekspor: ${tanggal(new Date())} · GLAZ.ID Premium Auto Detail`,
           columns: bookingColumns,
-          rows: bookings,
+          rows: sortedBookings,
         });
       }
       showToast('File laporan berhasil diunduh', 'success');
@@ -479,7 +485,7 @@ export default function BookingList() {
                   </td>
                 </tr>
               ) : (
-                pageRows.map((b, index) => {
+                pageRows.map((b) => {
                   const hasStaff = b.assignedStaff && b.assignedStaff.length > 0;
                   const timeStart = b.startTime ? b.startTime.substring(0, 5) : '09:00';
 
@@ -522,7 +528,7 @@ export default function BookingList() {
                         </div>
                         <div className="flex items-center gap-1.5 mt-1">
                           <LicensePlate plateNumber={b.vehiclePlateNumber} />
-                          <span className="px-1.5 py-0.2 rounded text-[10px] bg-card-bg border border-border text-emerald-400 font-bold">
+                          <span className="px-1.5 py-0.5 rounded text-[10px] bg-card-bg border border-border text-emerald-400 font-bold">
                             {b.vehicleSize}
                           </span>
                         </div>
@@ -579,15 +585,16 @@ export default function BookingList() {
                           <StatusBadge status={b.status} />
                           <select
                             value={b.status}
+                            disabled={b.status === 'DONE'}
                             onChange={(e) => handleStatusChange(b.id, e.target.value)}
-                            className="bg-card-bg border border-border rounded px-1.5 py-0.5 text-[10px] text-text-muted hover:text-text-primary focus:outline-none"
-                            title="Ubah Status"
+                            className="bg-card-bg border border-border rounded px-1.5 py-0.5 text-[10px] text-text-muted hover:text-text-primary focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed"
+                            title={b.status === 'DONE' ? 'Booking selesai tidak dapat diubah statusnya' : 'Ubah Status'}
                           >
-                            <option value="PENDING">PENDING</option>
-                            <option value="SCHEDULED">SCHEDULED</option>
-                            <option value="IN_PROGRESS">IN_PROGRESS</option>
-                            <option value="DONE">DONE</option>
-                            <option value="CANCELLED">CANCELLED</option>
+                            <option value="PENDING">Menunggu</option>
+                            <option value="SCHEDULED">Terjadwal</option>
+                            <option value="IN_PROGRESS">Sedang Dikerjakan</option>
+                            <option value="DONE">Selesai</option>
+                            <option value="CANCELLED">Dibatalkan</option>
                           </select>
                         </div>
                       </td>
@@ -748,7 +755,8 @@ export default function BookingList() {
               )}
               {selectedBooking.warrantyDuration && (
                 <div className="text-text-muted">
-                  Garansi: {selectedBooking.warrantyDuration} ({selectedBooking.warrantyDescription})
+                  Garansi: {selectedBooking.warrantyDuration}
+                  {selectedBooking.warrantyDescription ? ` (${selectedBooking.warrantyDescription})` : ''}
                 </div>
               )}
             </div>

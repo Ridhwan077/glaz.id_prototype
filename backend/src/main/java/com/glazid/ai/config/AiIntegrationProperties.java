@@ -91,6 +91,9 @@ public class AiIntegrationProperties {
                 }
                 String key = line.substring(0, eq).trim();
                 String val = line.substring(eq + 1).trim();
+                if ((val.startsWith("\"") && val.endsWith("\"")) || (val.startsWith("'") && val.endsWith("'"))) {
+                    val = val.length() >= 2 ? val.substring(1, val.length() - 1).trim() : "";
+                }
                 if ("AI_API_KEY".equals(key) && !val.isEmpty()) {
                     return val;
                 }
