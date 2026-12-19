@@ -1,21 +1,21 @@
 # Definisi KPI Dasbor dan Query SQL (Acuan Tim Full-Stack)
 
-Dokumen ini berisi definisi, rumus, query SQL, dan angka acuan historis untuk indikator dasbor pemilik GLAZ.ID. Seluruh query ditulis untuk **MySQL 8 / MariaDB 10.6+**; sintaks dan nama kolomnya sudah diuji pada salinan skema V2 dengan data contoh, tetapi uji akhir tetap harus dijalankan pada database MySQL V2 yang sebenarnya.
+Dokumen ini berisi definisi, rumus, 12 query SQL, dan angka acuan historis untuk indikator dasbor pemilik GLAZ.ID. Seluruh query ditulis untuk **MySQL 8 / MariaDB 10.6+** dan disesuaikan dengan skema produksi V2 (`backend/Skema database markdown/glazid_mysql_v2.sql`, 16 tabel).
 
 ## 0. Prasyarat Skema (Wajib Dibaca)
 
-Query di bawah memakai **skema V2**, yaitu `backend/Skema database markdown/glazid_mysql_v2.sql`. Skema ini yang cocok dengan kode backend terbaru:
+Query di bawah memakai **skema V2** (`backend/Skema database markdown/glazid_mysql_v2.sql`) yang cocok dengan kode backend saat ini:
 
 - `backend/src/main/java/com/glazid/entity/Booking.java` memetakan `service_price`, `travel_fee`, `total_price`, `service_area`, `distance_km`, dan `completed_at`.
 - `backend/src/main/java/com/glazid/entity/BookingStaff.java` memetakan snapshot payout `base_pay`, `travel_allowance`, `commission_rate`, `commission_amount`, dan `total_pay`.
 - `backend/src/main/java/com/glazid/seeder/DatabaseSeeder.java` memakai 8 kategori dan kolom payout tersebut.
 
-**Jangan menjalankan query ini pada V1.** `backend/glazid_mysql.sql` dan `backend/src/main/resources/db/migration/V1__initial_schema.sql` masih memakai `final_price`, tidak punya `travel_fee`, `service_area`, `completed_at`, atau kolom payout di `booking_staff`. Kalau database yang dipakai masih V1, impor atau migrasikan V2 terlebih dahulu. Ini bukan perbedaan kosmetik: query KPI akan gagal karena kolomnya tidak ada.
+File skema V1 lama sudah dihapus dari repositori sehingga seluruh query harus dijalankan langsung pada skema V2 (bukan kolom `final_price`).
 
 Tabel dan kolom yang dipakai:
 
 | Tabel | Kolom penting |
-| :--- | :--- |
+|---|---|
 | `bookings` | `id`, `customer_id`, `vehicle_id`, `package_id`, `booking_date`, `start_time`, `location`, `service_area`, `distance_km`, `service_price`, `travel_fee`, `total_price`, `status`, `completed_at` |
 | `booking_staff` | `booking_id`, `staff_id`, `base_pay`, `travel_allowance`, `commission_rate`, `commission_amount`, `total_pay` |
 | `service_packages` | `id`, `category_id` |
@@ -33,9 +33,7 @@ Konvensi:
 - `:as_of_date` adalah tanggal potong analisis. Untuk mereproduksi angka notebook 01, isi `2026-11-15`; untuk dashboard berjalan, isi `CURDATE()`.
 - Zona waktu server MySQL harus `Asia/Jakarta` agar `CURDATE()` dan `HOUR()` benar.
 
-**Cara membaca angka acuan:** angka historis di bawah berasal dari `output/glaz_kunjungan_bersih.csv` (478 kunjungan dalam 54 minggu), **bukan** dari seeder demo `app.seed.demo-bookings=true`. Seeder demo memakai 8 pelanggan dan mendistribusikan ulang booking per minggu, sehingga campuran kategori, hari, jam, dan pelanggannya tidak identik dengan CSV. Untuk presentasi, pakai angka CSV; untuk uji teknis, pakai angka query pada database V2.
-
----
+Cara membaca angka acuan: angka historis di bawah berasal dari `output/glaz_kunjungan_bersih.csv` (478 kunjungan dalam 54 minggu), bukan dari seeder demo `APP_SEED_DEMO_BOOKINGS=true` (bawaan produksi `APP_SEED_DEMO_WEEKS=8`). Seeder demo mendistribusikan ulang booking dari CSV agregat sehingga campuran kategori, hari, jam, dan pelanggannya tidak identik dengan CSV asli.
 
 ## 1. Booking Selesai per Minggu
 
@@ -55,13 +53,11 @@ ORDER BY week_start ASC;
 
 Catatan: query ini menampilkan minggu berjalan apa adanya. Untuk grafik historis yang hanya memuat minggu penuh, tambahkan `AND DATE(b.booking_date) < DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY)`.
 
----
-
 ## 2. Pendapatan per Minggu
 
 - **Arti:** Total nilai pesanan selesai per minggu dalam Rupiah (kas, termasuk uang jalan).
 - **Rumus:** `SUM(total_price)` untuk pesanan `DONE`.
-- **Angka acuan CSV:** Rp 589.435.000 dari 339 pesanan yang nilai layanannya tercatat; Rp 589.485.000 jika seluruh `total_price` dijumlahkan. Selisih Rp 50.000 berasal dari satu pesanan layanan gratis yang tetap dikenai uang jalan.
+- **Angka acuan CSV:** Rp589.435.000 dari 339 pesanan yang nilai layanannya tercatat; Rp589.485.000 jika seluruh `total_price` dijumlahkan. Selisih Rp50.000 berasal dari satu pesanan layanan gratis yang tetap dikenai uang jalan.
 
 ```sql
 SELECT
@@ -73,15 +69,13 @@ GROUP BY week_start
 ORDER BY week_start ASC;
 ```
 
-Catatan: `SUM(b.total_price)` adalah kas bruto. Kalau dashboard ingin pendapatan layanan saja (tanpa uang jalan), gunakan `SUM(b.service_price)`. Jangan memakai `service_price` untuk kas dan jangan memakai `total_price` untuk dasar komisi.
-
----
+Catatan: `SUM(b.total_price)` adalah kas bruto. Bila ingin pendapatan layanan saja (tanpa uang jalan), gunakan `SUM(b.service_price)`. Jangan memakai `service_price` untuk kas dan jangan memakai `total_price` untuk dasar komisi.
 
 ## 3. Rata-rata Nilai Order
 
 - **Arti:** Rata-rata nilai transaksi per pesanan selesai yang benar-benar berbayar dalam periode terpilih.
 - **Rumus:** `AVG(total_price)` untuk pesanan `DONE` dengan `service_price > 0`.
-- **Angka acuan CSV:** rata-rata Rp 1.738.746 dan median Rp 1.800.000 dari 339 pesanan berharga.
+- **Angka acuan CSV:** rata-rata Rp1.738.746 dan median Rp1.800.000 dari 339 pesanan berharga.
 
 ```sql
 SELECT
@@ -93,9 +87,7 @@ WHERE b.status = 'DONE'
   AND b.booking_date BETWEEN :start_date AND :end_date;
 ```
 
-Catatan: filter `service_price > 0` sengaja dipakai agar layanan gratis/FOC dan pesanan yang hanya berisi uang jalan tidak menurunkan rata-rata. Kalau yang ingin diukur adalah nilai kas per pesanan, ganti filter menjadi `total_price > 0` dan sebutkan definisinya di dashboard.
-
----
+Catatan: filter `service_price > 0` mencegah layanan gratis/FOC dan pesanan yang hanya berisi uang jalan menurunkan rata-rata. Jika ingin mengukur nilai kas per pesanan, ganti filter menjadi `total_price > 0`.
 
 ## 4. Komposisi Layanan
 
@@ -117,11 +109,9 @@ GROUP BY sc.name
 ORDER BY total_bookings DESC;
 ```
 
-**Penting — kategori Promo vs Coating:** export CSV saat ini masih memakai classifier lama yang memeriksa `Coating` sebelum `Promo`, sehingga 24 baris Promo Coating masuk ke Coating. Setelah classifier diperbaiki (lihat `glaz_utils.py`), angka menjadi Coating 141 (29,5%; 33,6% pendapatan) dan Promo 143 (29,9%; 32,8%), dengan total keduanya tetap 66,4% pendapatan. Query di atas tidak perlu diubah; query mengikuti nama kategori di database. Yang perlu diperbarui setelah perbaikan kode adalah `glaz_benchmarks.json`, narasi notebook 01, dan tabel acuan ini.
+Catatan kategori Promo vs Coating: export CSV saat ini memakai classifier `glaz_utils.py` yang memeriksa kata kunci `coating` sebelum `promo`, sehingga 24 baris Promo Coating masuk ke Coating. Bila urutan kata kunci dibalik, angkanya menjadi Coating 141 (29,5%; 33,6% pendapatan) dan Promo 143 (29,9%; 32,8%), dengan total keduanya tetap 66,4% pendapatan. Query SQL di atas tidak perlu diubah karena mengikuti nama kategori di database.
 
-Kategori master data V2 ada 8: `Coating & Full Packages`, `Promo Coating / Package`, `Maintenance Wash`, `PPF (Paint Protection Film)`, `Wrapping / Two-Tone`, `Window Film / Tint`, `Detailing & Polish`, dan `Warranty / Repair Visit`. `Other / Ambiguous` bukan kategori master data; itu label turunan di CSV analisis untuk teks layanan yang tidak terbaca.
-
----
+Kategori master data V2 ada 8: `Coating & Full Packages`, `Promo Coating / Package`, `Maintenance Wash`, `PPF (Paint Protection Film)`, `Wrapping / Two-Tone`, `Window Film / Tint`, `Detailing & Polish`, dan `Warranty / Repair Visit`. `Other / Ambiguous` hanya label turunan di CSV analisis.
 
 ## 5. Porsi Home Service vs Workshop
 
@@ -144,15 +134,13 @@ GROUP BY b.location
 ORDER BY total_bookings DESC;
 ```
 
-Catatan: kolomnya bernama `location`, bukan `location_type`. Nilainya `HOME_SERVICE` dan `WORKSHOP`.
-
----
+Catatan: kolomnya bernama `location` (bukan `location_type`) dengan nilai `HOME_SERVICE` dan `WORKSHOP`.
 
 ## 6. Total Uang Jalan per Bulan
 
-- **Arti:** Uang jalan yang ditagihkan ke pelanggan dan uang jalan yang dibayarkan ke teknisi setiap bulan. Keduanya bisa berbeda: pelanggan dapat ditagih sekali per booking, sedangkan setiap teknisi menerima uang jalan penuh.
+- **Arti:** Uang jalan yang ditagihkan ke pelanggan dan uang jalan yang dibayarkan ke teknisi setiap bulan. Keduanya bisa berbeda karena pelanggan ditagih per booking, sedangkan setiap teknisi menerima uang jalan penuh.
 - **Rumus:** `SUM(bookings.travel_fee)` untuk sisi pelanggan; `SUM(booking_staff.travel_allowance)` untuk sisi teknisi.
-- **Angka acuan CSV:** median Rp 100.000 pada 89 pesanan yang dikenai uang jalan (tercatat mulai Januari 2026).
+- **Angka acuan CSV:** median Rp100.000 pada 89 pesanan yang dikenai uang jalan (tercatat mulai Januari 2026).
 
 ```sql
 WITH customer_fee AS (
@@ -183,15 +171,13 @@ LEFT JOIN staff_fee sf ON sf.year_month = cf.year_month
 ORDER BY cf.year_month ASC;
 ```
 
-Catatan: `staff_travel_allowance_idr` bisa lebih besar dari `customer_travel_fee_idr` bila satu booking dikerjakan 2-3 teknisi. Selisihnya adalah subsidi studio dan perlu terlihat di laporan keuangan.
-
----
+Catatan: `staff_travel_allowance_idr` bisa lebih besar dari `customer_travel_fee_idr` bila satu booking dikerjakan 2-3 teknisi; selisihnya merupakan subsidi studio.
 
 ## 7. Estimasi Pembayaran Teknisi per Bulan per Teknisi
 
 - **Arti:** Rekap pembayaran penuh tiap teknisi dalam satu bulan yang terdiri dari upah dasar, uang jalan, dan komisi dari nilai layanan.
-- **Rumus:** jumlahkan snapshot `booking_staff.base_pay`, `travel_allowance`, `commission_amount`, dan `total_pay` untuk booking `DONE`. Snapshot diisi saat status berubah menjadi `DONE`, sehingga perubahan harga setelahnya tidak mengubah payout historis.
-- **Angka acuan CSV:** median bayaran per teknisi Rp 140.000 per pekerjaan; pada 116 pekerjaan yang mencatat inisial teknisi, median total biaya tenaga kerja Rp 179.250 per pekerjaan (22,1% dari nilai pesanan).
+- **Rumus:** jumlahkan snapshot `booking_staff.base_pay`, `travel_allowance`, `commission_amount`, dan `total_pay` untuk booking `DONE`. Snapshot dibekukan saat status berubah menjadi `DONE` sehingga perubahan harga tidak mengubah payout historis.
+- **Angka acuan CSV:** median bayaran per teknisi Rp140.000 per pekerjaan; pada 116 pekerjaan yang mencatat inisial teknisi, median total biaya tenaga kerja Rp179.250 per pekerjaan (22,1% dari nilai pesanan).
 
 ```sql
 SELECT
@@ -209,9 +195,7 @@ GROUP BY year_month, bs.staff_id
 ORDER BY year_month ASC, bs.staff_id ASC;
 ```
 
-Catatan: kalau ada baris lama yang snapshot-nya masih 0, jangan diam-diam menghitung ulang di query ini. Perbaiki proses payout-nya, lalu isi `base_pay`, `travel_allowance`, `commission_amount`, dan `total_pay`. Rumus fallback hanya untuk audit: `50000 + travel_allowance + (commission_rate * service_price)`.
-
----
+Catatan: bila ada baris lama dengan snapshot 0, perbaiki proses payout-nya lalu isi kolom snapshot. Rumus fallback audit saja: `50000 + travel_allowance + (commission_rate * service_price)`.
 
 ## 8. Hari dan Jam Tersibuk
 
@@ -241,15 +225,13 @@ GROUP BY start_hour
 ORDER BY start_hour ASC;
 ```
 
-Catatan: `booking_date` bertipe `DATE` dan tidak menyimpan jam. Query lama yang memakai `HOUR(booking_date)` akan selalu menghasilkan 0.
-
----
+Catatan: `booking_date` bertipe `DATE` dan tidak menyimpan jam, sehingga `HOUR(booking_date)` akan selalu menghasilkan 0.
 
 ## 9. Kelengkapan Data Booking
 
 - **Arti:** Persentase pesanan selesai yang sudah memiliki teknisi, wilayah, harga, dan ukuran kendaraan.
-- **Rumus:** rasio pesanan dengan kolom terisi dibanding total pesanan selesai. Layanan gratis/FOC dihitung sebagai harga yang sah, bukan data hilang.
-- **Angka acuan CSV (historis, bukan database aplikasi):** harga tercatat 73,6%, wilayah spesifik/workshop terbaca 67,6%, inisial teknisi 26,8%, ukuran kendaraan 9,0%. Nomor HP tidak diukur di KPI ini karena kolom `customers.phone` wajib diisi di V2; benchmark kalender mencatat 78,0% hanya sebagai konteks historis.
+- **Rumus:** rasio pesanan dengan kolom terisi dibanding total pesanan selesai. Layanan gratis/FOC dihitung sebagai harga yang sah.
+- **Angka acuan CSV (historis, bukan database aplikasi):** harga tercatat 73,6%, wilayah spesifik/workshop terbaca 67,6%, inisial teknisi 26,8%, ukuran kendaraan 9,0%. Nomor HP wajib diisi di V2 sehingga tidak diukur di sini (benchmark kalender mencatat 78,0%).
 
 ```sql
 SELECT
@@ -276,14 +258,12 @@ JOIN vehicles v ON v.id = b.vehicle_id
 WHERE b.status = 'DONE';
 ```
 
-Catatan: di V2, `total_price`, `service_price`, `customers.phone`, dan `vehicles.size` wajib diisi, jadi angka aplikasi untuk harga, nomor HP, dan ukuran kendaraan seharusnya 100%. Yang masih perlu dipantau adalah penugasan teknisi dan wilayah Home Service. Angka historis 9,0% ukuran kendaraan tidak boleh dipakai sebagai target aplikasi karena formulir V2 mewajibkan ukuran.
-
----
+Catatan: pada V2, `total_price`, `service_price`, `customers.phone`, dan `vehicles.size` wajib diisi sehingga persentase aplikasi untuk field tersebut seharusnya 100%.
 
 ## 10. Pelanggan Kembali untuk Maintenance
 
 - **Arti:** Persentase pelanggan yang kunjungan pertamanya Coating/Promo/PPF lalu kembali memesan Maintenance Wash di tanggal berikutnya.
-- **Rumus:** kunjungan pertama tiap pelanggan (bukan kunjungan major pertama) harus Coating/Promo/PPF; lalu cari Maintenance Wash setelah tanggal itu. Filter 180 hari dihitung dari `:as_of_date`.
+- **Rumus:** kunjungan pertama tiap pelanggan harus Coating/Promo/PPF; lalu cari Maintenance Wash setelah tanggal itu. Filter 180 hari dihitung dari `:as_of_date`.
 - **Angka acuan CSV:** 64 dari 261 pelanggan awal (24,5%); khusus 182 pelanggan yang kunjungan pertamanya sudah lewat minimal 180 hari, 62 kembali (34,1%); median jeda 186 hari.
 
 ```sql
@@ -340,16 +320,14 @@ FROM major_customers mc
 LEFT JOIN first_maintenance fm ON fm.customer_id = mc.customer_id;
 ```
 
-Catatan: `:as_of_date` harus diisi tanggal akhir data (`2026-11-15`) untuk mereproduksi 261/64 dan 182/62. Kalau diisi `CURDATE()`, angkanya akan berubah karena jendela pengamatan ikut maju. `is_maintenance = 1` dipakai supaya nama kategori tidak harus persis `Maintenance Wash`. Query memecah seri dengan `b.id ASC`; kalau dua kunjungan pelanggan jatuh di tanggal yang sama, satu pelanggan bisa bergeser dari angka notebook yang memakai urutan baris CSV. Selisih satu pelanggan pada 261/64 atau 182/62 masih wajar; untuk audit, cek pelanggan dengan tanggal kunjungan pertama kembar.
-
----
+Catatan: `:as_of_date` diisi `2026-11-15` untuk mereproduksi angka historis 261/64 dan 182/62. Tie-breaker memakai `b.id ASC`, sehingga selisih 1 pelanggan pada tanggal kunjungan kembar masih wajar.
 
 ## 11. Query Riwayat Mingguan untuk Endpoint `POST /v1/forecast`
 
-Query ini menyiapkan array `weekly_history` (minimal 8 minggu penuh terakhir; `WeeklyForecastDataService.java` secara default menyiapkan 10 minggu terakhir sebelum `target_week_start`) yang dikirim backend ke layanan FastAPI tim Gen AI. Minggu berjalan yang belum selesai dikecualikan agar jumlah booking tidak terpotong di tengah minggu.
+Query ini menyiapkan array `weekly_history` (minimal 8 minggu penuh terakhir; `WeeklyForecastDataService.java` secara default menyiapkan 10 minggu terakhir sebelum `target_week_start`) yang dikirim backend ke layanan FastAPI. Minggu berjalan yang belum selesai dikecualikan agar jumlah booking tidak terpotong di tengah minggu.
 
-- **Endpoint FastAPI:** `POST /v1/forecast` (`ai/api_forecasting/app/main.py`, kontrak `bookings-1.0-draft`, model terpasang `hgb_3_fitur` yang memakai 3 fitur non-libur).
-- **Route backend Spring Boot:** `POST /api/ai/forecast` dan `POST /api/ai/forecast/auto` (`AiForecastController.java`). Backend memanggil FastAPI `/v1/forecast`.
+- **Endpoint FastAPI:** `POST /v1/forecast` (`ai/api_forecasting/app/main.py`, kontrak `bookings-1.0-draft`, model `hgb_3_fitur` dengan 3 fitur non-libur).
+- **Route backend Spring Boot:** `POST /api/ai/forecast` dan `POST /api/ai/forecast/auto` (`AiForecastController.java`).
 
 ```sql
 SELECT
@@ -367,21 +345,19 @@ GROUP BY week_start
 ORDER BY week_start ASC;
 ```
 
-Catatan penting untuk backend:
+Catatan backend:
 
-- Isi minggu yang tidak punya pesanan dengan `bookings = 0`, `maintenance_bookings = 0`, `revenue_idr = 0`, dan `priced_bookings = 0` sebelum mengirim `N` minggu terakhir (minimal 8 minggu), supaya jarak antar minggu tetap 7 hari (`WeeklyForecastDataService.java` sudah melakukan pengisian nol ini dan mengirim `pricedBookings`).
-- `revenue_idr` di sini memakai `total_price` (kas, termasuk uang jalan), dan `priced_bookings` di backend menghitung `total_price > 0` (selaras dengan `WeeklyForecastDataService.java`). Jika tim ingin membatasi rata-rata nilai pesanan hanya pada layanan berbayar non-FOC di masa depan, sesuaikan di Java dan `schema`.
-- Pastikan zona waktu MySQL `Asia/Jakarta`; kalau server UTC, `CURDATE()` bisa berbeda satu hari dari WIB.
-- Opsional `hari_libur` tetap bisa dikirim dari backend ke `/v1/forecast`; layanan aktif mencatatnya di `catatan_libur` dengan `dipakai_mengubah_angka: false` karena `hgb_3_fitur` tidak memakai fitur hari libur.
-
----
+- Minggu tanpa pesanan diisi `0` untuk `bookings`, `maintenance_bookings`, `revenue_idr`, dan `priced_bookings` agar jarak antar minggu tetap 7 hari (`WeeklyForecastDataService.java` sudah melakukan ini).
+- `revenue_idr` memakai `total_price` (kas termasuk uang jalan), dan `priced_bookings` menghitung `total_price > 0`.
+- Pastikan zona waktu MySQL `Asia/Jakarta`.
+- Field opsional `hari_libur` hanya dicatat di `catatan_libur` (`dipakai_mengubah_angka: false`).
 
 ## 12. Checklist Uji Sebelum Deploy
 
-1. Impor skema V2 ke database bersih, lalu jalankan `app.seed.demo-bookings=true` sekali.
-2. Cek KPI 1: total booking seeder harus 478; KPI 2: total `total_price` harus Rp 589.485.000 (angka seeder; CSV eksplisit Rp 589.435.000).
-3. Cek KPI 3: rata-rata seeder sekitar Rp 1.738.894; angka CSV Rp 1.738.746. Selisih Rp 148 berasal dari satu uang jalan Rp 50.000 pada layanan gratis yang ikut di `total_price`.
-4. Jangan memakai KPI 4, 5, 8, dan 10 dari seeder demo untuk presentasi. Seeder tidak mempertahankan campuran kategori, hari, jam, dan pelanggan CSV. Pakai angka CSV di atas; query hanya untuk memastikan SQL berjalan.
-5. Jalankan KPI 9 pada database aplikasi; angka historis 73,6%/67,6%/26,8%/9,0% adalah angka CSV, bukan target database V2.
-6. Jalankan KPI 10 dengan `:as_of_date = '2026-11-15'`; bila database berisi booking-level CSV (bukan seeder), hasilnya mendekati 64/261 dan 62/182. Selisih satu pelanggan dapat muncul dari tie-breaker `id` pada tanggal kunjungan yang kembar.
-7. Jalankan KPI 11 pada minggu yang sedang berjalan; pastikan minggu berjalan tidak muncul dan tidak ada celah minggu.
+1. Impor skema V2 ke database bersih, lalu jalankan `APP_SEED_DEMO_BOOKINGS=true` dengan `APP_SEED_DEMO_WEEKS=0` (seluruh 54 minggu CSV) untuk uji regresi penuh.
+2. Cek KPI 1: total booking seeder harus 478; KPI 2: total `total_price` harus Rp589.485.000 (CSV eksplisit Rp589.435.000).
+3. Cek KPI 3: rata-rata seeder sekitar Rp1.738.894; angka CSV Rp1.738.746 (selisih Rp148 berasal dari satu uang jalan Rp50.000 pada layanan gratis).
+4. Jangan memakai KPI 4, 5, 8, dan 10 dari seeder demo untuk presentasi karena seeder tidak mempertahankan distribusi kategori/hari/jam/pelanggan CSV asli.
+5. Jalankan KPI 9 pada database aplikasi; angka historis 73,6%/67,6%/26,8%/9,0% berasal dari kalender lama, bukan target aplikasi V2.
+6. Jalankan KPI 10 dengan `:as_of_date = '2026-11-15'`; pada data booking-level CSV hasilnya mendekati 64/261 dan 62/182.
+7. Jalankan KPI 11 pada minggu berjalan dan pastikan minggu berjalan tidak muncul serta tidak ada celah minggu.
