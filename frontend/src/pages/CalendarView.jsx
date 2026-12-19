@@ -1,15 +1,9 @@
 import { useState, useEffect } from 'react';
 import {
-  Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
-  Clock,
-  Car,
-  User,
-  MapPin,
   RefreshCw,
   Plus,
-  Loader2,
   Info,
 } from 'lucide-react';
 import { bookingAPI } from '../services/api';
@@ -18,13 +12,14 @@ import StatusBadge from '../components/ui/StatusBadge';
 import Modal from '../components/ui/Modal';
 import Button from '../components/ui/Button';
 import { useToast } from '../components/ui/Toast';
+import { getLocalIsoDate } from '../utils/bookingHelpers';
 import { Link } from 'react-router-dom';
 
 export default function CalendarView() {
   const [viewMode, setViewMode] = useState('MONTH'); // 'DAY', 'WEEK', 'MONTH'
   const [currentDate, setCurrentDate] = useState(new Date());
   const [bookings, setBookings] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
 
   // Selected Booking Modal
   const [selectedBooking, setSelectedBooking] = useState(null);
@@ -44,13 +39,13 @@ export default function CalendarView() {
       const y = currentDate.getFullYear();
       const m = currentDate.getMonth();
 
-      // Month bounds +/- a few days
-      const start = new Date(y, m - 1, 1).toISOString().split('T')[0];
-      const end = new Date(y, m + 2, 0).toISOString().split('T')[0];
+      // Month bounds +/- a few days using local timezone
+      const start = getLocalIsoDate(new Date(y, m - 1, 1));
+      const end = getLocalIsoDate(new Date(y, m + 2, 0));
 
       const res = await bookingAPI.getCalendar({ start, end });
       setBookings(res.data || []);
-    } catch (err) {
+    } catch {
       showToast('Gagal memuat kalender booking', 'error');
     } finally {
       setLoading(false);
@@ -181,7 +176,7 @@ export default function CalendarView() {
             <span className="w-2 h-2 rounded-full bg-warning" /> Menunggu
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-400" /> Sedang Dikerjakan
+            <span className="w-2 h-2 rounded-full bg-primary" /> Sedang Dikerjakan
           </span>
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-500" /> Selesai
@@ -213,11 +208,36 @@ export default function CalendarView() {
         </div>
 
         <h2 className="text-base font-heading font-bold text-text-primary">
-          {monthNames[month]} {year}
+          {viewMode === 'DAY'
+            ? currentDate.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+            : viewMode === 'WEEK'
+            ? (() => {
+                const ws = new Date(currentDate);
+                ws.setDate(ws.getDate() - ((ws.getDay() + 6) % 7));
+                const we = new Date(ws);
+                we.setDate(ws.getDate() + 6);
+                return `${ws.getDate()} ${monthNames[ws.getMonth()]} - ${we.getDate()} ${monthNames[we.getMonth()]} ${we.getFullYear()}`;
+              })()
+            : `${monthNames[month]} ${year}`}
         </h2>
 
         <div className="text-xs text-text-muted">
-          {bookings.length} Booking Terdata
+          {(() => {
+            if (viewMode === 'DAY') {
+              const iso = getLocalIsoDate(currentDate);
+              return bookings.filter((b) => b.bookingDate === iso).length;
+            }
+            if (viewMode === 'WEEK') {
+              const ws = new Date(currentDate);
+              ws.setDate(ws.getDate() - ((ws.getDay() + 6) % 7));
+              const we = new Date(ws);
+              we.setDate(ws.getDate() + 6);
+              const startIso = getLocalIsoDate(ws);
+              const endIso = getLocalIsoDate(we);
+              return bookings.filter((b) => b.bookingDate >= startIso && b.bookingDate <= endIso).length;
+            }
+            return bookings.length;
+          })()} Booking Terdata
         </div>
       </div>
 
@@ -249,8 +269,7 @@ export default function CalendarView() {
               const dayNum = i + 1;
               const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
               const dayBookings = bookings.filter((b) => b.bookingDate === dateStr);
-              const isToday =
-                new Date().toISOString().split('T')[0] === dateStr;
+              const isToday = getLocalIsoDate() === dateStr;
 
               return (
                 <div
@@ -299,7 +318,7 @@ export default function CalendarView() {
                         <span className="font-mono text-[10px] mr-1 opacity-75">
                           {b.startTime ? b.startTime.substring(0, 5) : ''}
                         </span>
-                        <span>{b.customerName.split(' ')[0]}</span>
+                        <span>{String(b.customerName || '-').split(' ')[0]}</span>
                         <span className="text-[10px] opacity-75 ml-1">
                           • {b.vehicleBrand}
                         </span>
@@ -316,18 +335,27 @@ export default function CalendarView() {
       )}
 
       {/* DAY & WEEK VIEW LISTING */}
-      {viewMode !== 'MONTH' && (
+      {viewMode !== 'MONTH' && (() => {
+        const filteredList = bookings.filter((b) => {
+          if (viewMode === 'DAY') return b.bookingDate === getLocalIsoDate(currentDate);
+          const ws = new Date(currentDate);
+          ws.setDate(ws.getDate() - ((ws.getDay() + 6) % 7));
+          const we = new Date(ws);
+          we.setDate(ws.getDate() + 6);
+          return b.bookingDate >= getLocalIsoDate(ws) && b.bookingDate <= getLocalIsoDate(we);
+        });
+        return (
         <div className="rounded-xl bg-card-bg border border-border/80 p-6 space-y-4">
           <h3 className="text-sm font-heading font-semibold text-text-primary">
-            Jadwal Booking Terdata ({bookings.length} Sesi)
+            Jadwal Booking Terdata ({filteredList.length} Sesi)
           </h3>
           <div className="space-y-3">
-            {bookings.length === 0 ? (
+            {filteredList.length === 0 ? (
               <p className="text-xs text-text-muted py-8 text-center">
                 Tidak ada jadwal booking pada rentang waktu ini.
               </p>
             ) : (
-              bookings.map((b) => (
+              filteredList.map((b) => (
                 <div
                   key={b.id}
                   onClick={() => {
@@ -374,6 +402,7 @@ export default function CalendarView() {
                         setSelectedBooking(b);
                         setRescheduleDate(b.bookingDate);
                         setRescheduleTime(b.startTime ? b.startTime.substring(0, 5) : '09:00');
+                        setRescheduleReason('');
                         setRescheduleModalOpen(true);
                       }}
                       className="p-1.5 rounded bg-card-bg border border-border hover:border-warning/60 text-warning hover:bg-warning/18"
@@ -387,7 +416,8 @@ export default function CalendarView() {
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* DETAIL MODAL */}
       {selectedBooking && (
@@ -434,6 +464,7 @@ export default function CalendarView() {
                 onClick={() => {
                   setRescheduleDate(selectedBooking.bookingDate);
                   setRescheduleTime(selectedBooking.startTime ? selectedBooking.startTime.substring(0, 5) : '09:00');
+                  setRescheduleReason('');
                   setDetailModalOpen(false);
                   setRescheduleModalOpen(true);
                 }}

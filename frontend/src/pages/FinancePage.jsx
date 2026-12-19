@@ -29,6 +29,7 @@ import { COLOR_INCOME, COLOR_EXPENSE, COLOR_FORECAST, CHART_COLORS } from '../co
 import ExportButtons from '../components/ui/ExportButtons';
 import FinanceRagAssistant from '../components/ai/FinanceRagAssistant';
 import { exportToExcel, exportToPdf, fileStamp, tanggal, rupiah } from '../utils/exportUtils';
+import { getLocalIsoDate } from '../utils/bookingHelpers';
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const DAY_ORDER = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
@@ -135,7 +136,7 @@ export default function FinancePage() {
   const [transactions, setTransactions] = useState([]);
   const [report, setReport] = useState(null);
   const [reminders, setReminders] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
 
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -159,7 +160,7 @@ export default function FinancePage() {
     category: 'Operasional',
     description: '',
     notes: '',
-    transactionDate: new Date().toISOString().split('T')[0],
+    transactionDate: getLocalIsoDate(),
   });
 
   const { showToast } = useToast();
@@ -189,6 +190,7 @@ export default function FinancePage() {
 
   useEffect(() => {
     loadFinanceData();
+    setWeeklyLoaded(false);
   }, [loadFinanceData]);
 
   useEffect(() => {
@@ -301,9 +303,10 @@ export default function FinancePage() {
         category: 'Operasional',
         description: '',
         notes: '',
-        transactionDate: new Date().toISOString().split('T')[0],
+        transactionDate: getLocalIsoDate(),
       });
       loadFinanceData();
+      setWeeklyLoaded(false);
     } catch (err) {
       showToast(err.response?.data?.message || 'Gagal mencatat pengeluaran', 'error');
     } finally {
@@ -487,11 +490,16 @@ export default function FinancePage() {
     { header: 'Dicatat Oleh', value: (r) => r.recordedByName || 'Sistem' },
   ];
 
+  const periodTransactions = useMemo(() => {
+    const key = monthKey(year, month);
+    return transactions.filter((tx) => String(tx.transactionDate || '').startsWith(key));
+  }, [transactions, year, month]);
+
   const exportTransactions = (type) =>
     runExport(
       'transaksi',
       type,
-      transactions,
+      periodTransactions,
       transactionColumns,
       `Riwayat-Kas-${MONTH_SHORT[month - 1]}-${year}`,
       'Riwayat Transaksi Kas',
@@ -622,7 +630,7 @@ export default function FinancePage() {
             <KpiCard
               label="Net Cash Flow"
               value={formatRupiah(report?.netCashFlow)}
-              sub="Surplus kas operasional"
+              sub={Number(report?.netCashFlow || 0) < 0 ? 'Defisit kas operasional' : 'Surplus kas operasional'}
               icon={Wallet}
               tone="primary"
             />
@@ -675,7 +683,7 @@ export default function FinancePage() {
 
           {/* Trend 6 months */}
           <ChartCard
-            title="Tren 6 Bulan — Pemasukan vs Pengeluaran"
+            title="Tren 6 Bulan - Pemasukan vs Pengeluaran"
             subtitle="Rekap arus kas dari transaksi tercatat"
           >
             <BarChart
@@ -745,7 +753,7 @@ export default function FinancePage() {
             </div>
             <ExportButtons
               busy={busyFor('transaksi')}
-              disabled={transactions.length === 0}
+              disabled={periodTransactions.length === 0}
               onExcel={() => exportTransactions('excel')}
               onPdf={() => exportTransactions('pdf')}
             />
@@ -763,14 +771,14 @@ export default function FinancePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/50">
-                {transactions.length === 0 ? (
+                {periodTransactions.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-12 text-center text-text-muted">
-                      Belum ada transaksi kas tercatat.
+                      Belum ada transaksi kas tercatat pada periode {periodLabel}.
                     </td>
                   </tr>
                 ) : (
-                  transactions.map((tx) => (
+                  periodTransactions.map((tx) => (
                     <tr key={tx.id} className="hover:bg-card-bg/60 transition-colors">
                       <td className="py-3.5 px-6 font-mono text-text-secondary whitespace-nowrap">
                         {tx.transactionDate}
@@ -1033,11 +1041,10 @@ export default function FinancePage() {
                       Service prakiraan AI belum tersedia
                     </p>
                     <p className="leading-relaxed">
-                      Layanan prakiraan AI sedang tidak dapat dihubungi (mode mock sedang nonaktif). Pastikan
-                      service FastAPI AI aktif dan terhubung di konfigurasi backend, lalu tekan{' '}
-                      <strong>Jalankan Ulang</strong>.
+                      Layanan prakiraan AI sedang tidak dapat dihubungi. Silakan coba beberapa saat lagi
+                      dengan menekan <strong>Jalankan Ulang</strong>.
                     </p>
-                    <p className="font-mono text-[11px] text-text-muted break-all">{ai.error}</p>
+                    <p className="font-mono text-[11px] text-text-muted break-words">{ai.error}</p>
                   </div>
                 </div>
               </div>
@@ -1194,7 +1201,7 @@ export default function FinancePage() {
           {/* --- Section B: Internal trend forecast --- */}
           <ChartCard
             title="Proyeksi Tren Internal"
-            subtitle="Dihitung dari tren kas internal (regresi linier) — tetap tersedia tanpa model AI"
+            subtitle="Dihitung dari tren kas internal (regresi linier) - tetap tersedia tanpa model AI"
           >
             <div className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1212,7 +1219,7 @@ export default function FinancePage() {
                 />
                 <MiniStat
                   label="Proyeksi Net"
-                  value={formatRupiah(Math.max(0, incomeFc.next - expenseFc.next))}
+                  value={formatRupiah(incomeFc.next - expenseFc.next)}
                   sub="Selisih proyeksi masuk & keluar"
                   icon={DollarSign}
                 />
@@ -1226,7 +1233,7 @@ export default function FinancePage() {
               />
               <p className="text-[11px] text-text-muted flex items-center gap-1.5">
                 <Info className="w-3.5 h-3.5" />
-                Garis putus-putus & area transparan menunjukkan proyeksi bulan berikutnya beserta rentang keyakinan ±.
+                Garis putus-putus & area transparan menunjukkan proyeksi bulan berikutnya beserta rentang keyakinan 80%.
               </p>
             </div>
           </ChartCard>
@@ -1250,7 +1257,7 @@ export default function FinancePage() {
                   Belum ada jadwal maintenance mendatang yang tercatat.
                 </p>
               ) : (
-                <div className="rounded-xl border border-border/80 overflow-hidden">
+                <div className="rounded-xl border border-border/80 overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-border/60 text-[11px] font-label font-semibold uppercase tracking-wider text-text-muted bg-card-bg/40">
@@ -1287,7 +1294,7 @@ export default function FinancePage() {
             {logs.length === 0 ? (
               <p className="py-6 text-center text-xs text-text-muted">Belum ada riwayat prakiraan tercatat.</p>
             ) : (
-              <div className="rounded-xl border border-border/80 overflow-hidden">
+              <div className="rounded-xl border border-border/80 overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-border/60 text-[11px] font-label font-semibold uppercase tracking-wider text-text-muted bg-card-bg/40">

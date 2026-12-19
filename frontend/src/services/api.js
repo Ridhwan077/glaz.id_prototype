@@ -24,9 +24,13 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem('glazid_token');
-      localStorage.removeItem('glazid_user');
-      window.location.href = '/login';
+      const reqUrl = String(error.config?.url || '');
+      const onLoginPage = typeof window !== 'undefined' && window.location.pathname === '/login';
+      if (!reqUrl.includes('/auth/login') && !onLoginPage) {
+        localStorage.removeItem('glazid_token');
+        localStorage.removeItem('glazid_user');
+        window.location.href = '/login';
+      }
     }
     return Promise.reject(error);
   }
@@ -64,11 +68,8 @@ export const serviceAPI = {
   getPackages: (params) => api.get('/services/packages', { params }),
   getPackageById: (id) => api.get(`/services/packages/${id}`),
   getPrice: (packageId, vehicleSize) => api.get(`/services/packages/${packageId}/price/${vehicleSize}`),
-  createCategory: (data) => api.post('/services/categories', data),
-  updateCategory: (id, data) => api.put(`/services/categories/${id}`, data),
   createPackage: (data) => api.post('/services/packages', data),
   updatePackage: (id, data) => api.put(`/services/packages/${id}`, data),
-  updatePrice: (packageId, data) => api.put(`/services/packages/${packageId}/prices`, data),
 };
 
 // Booking API
@@ -93,9 +94,7 @@ export const staffAPI = {
   getById: (id) => api.get(`/staff/${id}`),
   create: (data) => api.post('/staff', data),
   update: (id, data) => api.put(`/staff/${id}`, data),
-  // Siap dipakai begitu backend menambah endpoint hapus permanen (lihat docs/PERMINTAAN-BACKEND.md).
   delete: (id) => api.delete(`/staff/${id}`),
-  getTasks: (staffId, date) => api.get(`/staff/${staffId}/tasks`, { params: { date } }),
 };
 
 // Finance API
@@ -144,7 +143,7 @@ export const attendanceAPI = {
   checkOut: (data) => api.post('/attendance/check-out', data || {}),
 };
 
-// Public booking form (tanpa login) — token & session ditangani backend
+// Public booking form (tanpa login) - token & session ditangani backend
 export const publicBookingAPI = {
   validate: (token) => api.get(`/public/booking-links/${token}`),
   submit: (token, data) =>

@@ -141,7 +141,7 @@ export default function SettingsPage() {
               <div>
                 <span className="text-text-muted block text-[11px]">Role Sistem:</span>
                 <span className="inline-block mt-1 px-2.5 py-0.5 rounded text-[11px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/45">
-                  {user?.role === 'OWNER' ? 'OWNER / ADMIN' : 'STAFF STUDIO'}
+                  {isOwner ? 'OWNER / ADMIN' : 'STAFF STUDIO'}
                 </span>
               </div>
               <div>
@@ -179,7 +179,7 @@ export default function SettingsPage() {
             </h3>
             <p className="text-text-secondary leading-relaxed">
               Nilai ini dipakai sistem untuk menghitung upah &amp; komisi teknisi otomatis pada setiap
-              booking selesai. Sesuai permintaan owner, parameter dapat diubah kapan saja tanpa
+              booking selesai. Parameter ini dapat diubah kapan saja tanpa
               mengubah kode aplikasi.
             </p>
           </div>

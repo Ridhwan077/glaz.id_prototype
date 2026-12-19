@@ -17,13 +17,11 @@ import ThemeToggle from '../components/ui/ThemeToggle';
 import { publicBookingAPI } from '../services/api';
 
 const SIZE_OPTIONS = [
-  { value: 'S', label: 'S — City car / Hatchback kecil (Brio, Yaris, Raize)' },
-  { value: 'M', label: 'M — Sedan sedang / Crossover (Civic, HR-V, Creta)' },
-  { value: 'L', label: 'L — SUV sedang / Saloon (CR-V, CX-5, Camry)' },
-  { value: 'XL', label: 'XL — SUV besar / MPV / Van (Alphard, Pajero)' },
+  { value: 'S', label: 'S - City car / Hatchback kecil (Brio, Yaris, Raize)' },
+  { value: 'M', label: 'M - Sedan sedang / Crossover (Civic, HR-V, Creta)' },
+  { value: 'L', label: 'L - SUV sedang / Saloon (CR-V, CX-5, Camry)' },
+  { value: 'XL', label: 'XL - SUV besar / MPV / Van (Alphard, Pajero)' },
 ];
-
-const rupiah = (v) => (v == null ? '' : 'Rp ' + Number(v).toLocaleString('id-ID'));
 
 /**
  * Halaman publik: pelanggan mengisi form booking lewat link bertoken.
@@ -291,14 +289,13 @@ export default function PublicBooking() {
                 </h2>
               </div>
               <div>
-                <label className={labelClass}>Pilih Paket Layanan *</label>
+                <label className={labelClass}>Pilih Paket Layanan</label>
                 <select
-                  required
                   value={form.packageId}
                   onChange={(e) => set('packageId', e.target.value)}
                   className={inputClass}
                 >
-                  <option value="">— Pilih paket —</option>
+                  <option value="">- Pilih paket -</option>
                   {Object.entries(groupedPackages).map(([category, pkgs]) => (
                     <optgroup key={category} label={category}>
                       {pkgs.map((p) => (

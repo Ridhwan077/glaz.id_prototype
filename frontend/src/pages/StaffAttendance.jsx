@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { CalendarDays, Clock, Loader2, RefreshCw } from 'lucide-react';
+import { CalendarDays, Loader2, RefreshCw } from 'lucide-react';
 import { attendanceAPI } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import Button from '../components/ui/Button';
@@ -8,17 +8,12 @@ import StaffAttendanceCard from '../components/staff/StaffAttendanceCard';
 import { getLocalIsoDate } from '../utils/bookingHelpers';
 import { tanggal as tanggalId, jam, durasi } from '../utils/exportUtils';
 
-const pad2 = (n) => String(n).padStart(2, '0');
-
-const todayIso = getLocalIsoDate();
-const monthStartIso = `${todayIso.substring(0, 7)}-01`;
-
 export default function StaffAttendance() {
   const { user } = useAuth();
   const { showToast } = useToast();
 
-  const [from, setFrom] = useState(monthStartIso);
-  const [to, setTo] = useState(todayIso);
+  const [from, setFrom] = useState(() => `${getLocalIsoDate().substring(0, 7)}-01`);
+  const [to, setTo] = useState(() => getLocalIsoDate());
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -54,8 +49,9 @@ export default function StaffAttendance() {
   };
 
   const setThisMonth = () => {
-    setFrom(monthStartIso);
-    setTo(todayIso);
+    const today = getLocalIsoDate();
+    setFrom(`${today.substring(0, 7)}-01`);
+    setTo(today);
   };
 
   return (

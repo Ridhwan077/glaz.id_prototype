@@ -1,12 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import {
-  Calendar,
-  Clock,
   Car,
   User,
   Package,
-  MapPin,
   Users2,
   DollarSign,
   AlertCircle,
@@ -18,7 +15,7 @@ import {
 import { customerAPI, vehicleAPI, serviceAPI, staffAPI, bookingAPI, appSettingAPI } from '../services/api';
 import Button from '../components/ui/Button';
 import { useToast } from '../components/ui/Toast';
-import { numberSetting } from '../utils/bookingHelpers';
+import { numberSetting, getLocalIsoDate } from '../utils/bookingHelpers';
 
 // Label ramah untuk field booking -> dipakai saat menampilkan error validasi.
 const BOOKING_FIELD_LABELS = {
@@ -93,7 +90,7 @@ export default function BookingForm() {
     packageId: '',
 
     // Schedule
-    bookingDate: new Date().toISOString().split('T')[0],
+    bookingDate: getLocalIsoDate(),
     startTime: '09:00',
     estimatedDurationHours: 3.5,
     location: 'WORKSHOP',
@@ -113,6 +110,8 @@ export default function BookingForm() {
     notes: '',
   });
 
+  const skipInitialEditDurationRef = useRef(Boolean(editId));
+
   // Load initial dropdowns
   useEffect(() => {
     const loadData = async () => {
@@ -129,18 +128,27 @@ export default function BookingForm() {
 
         const settingsMap = Object.fromEntries((setRes.data || []).map((s) => [s.settingKey, s.settingValue]));
         const rawRate = numberSetting(settingsMap, 'commission_rate', 0.05);
-        setTravelConfig({
+        const loadedTravelCfg = {
           freeKm: numberSetting(settingsMap, 'free_km', 10),
           travelRate: numberSetting(settingsMap, 'travel_rate_per_km', 7000),
           basePay: numberSetting(settingsMap, 'base_pay_per_technician', 50000),
           commissionRate: rawRate > 1 ? rawRate / 100 : rawRate,
           tripMultiplier: numberSetting(settingsMap, 'travel_trip_multiplier', 1),
-        });
+        };
+        setTravelConfig(loadedTravelCfg);
 
         // Mode edit: muat data booking lalu isi form.
         if (editId) {
           const bRes = await bookingAPI.getById(editId);
           const b = bRes.data || {};
+          const savedKm = b.distanceKm != null ? Number(b.distanceKm) : NaN;
+          const autoFee =
+            b.location === 'HOME_SERVICE' && Number.isFinite(savedKm) && savedKm > loadedTravelCfg.freeKm
+              ? Math.round((savedKm - loadedTravelCfg.freeKm) * loadedTravelCfg.travelRate * loadedTravelCfg.tripMultiplier)
+              : 0;
+          if (b.location === 'HOME_SERVICE' && b.travelFee != null && Number(b.travelFee) !== autoFee) {
+            setTravelFeeManual(true);
+          }
           setFormData((prev) => ({
             ...prev,
             customerId: b.customerId,
@@ -162,6 +170,7 @@ export default function BookingForm() {
             newVehicleSize: b.vehicleSize || prev.newVehicleSize,
             standardPrice: b.standardPrice ?? prev.standardPrice,
           }));
+          if (b.customerName) setCustomerQuery(b.customerName);
           setIsNewCustomer(false);
           setIsNewVehicle(false);
           if (b.customerId) loadVehiclesForCustomer(b.customerId, b.vehicleId);
@@ -191,7 +200,7 @@ export default function BookingForm() {
             estimatedDurationHours: firstP.estimatedDurationHours || 3.5,
           }));
         }
-      } catch (err) {
+      } catch {
         showToast('Gagal memuat data master', 'error');
       } finally {
         setLoading(false);
@@ -220,8 +229,8 @@ export default function BookingForm() {
       } else {
         setIsNewVehicle(true);
       }
-    } catch (err) {
-      console.error(err);
+    } catch {
+      showToast('Gagal memuat daftar kendaraan pelanggan', 'error');
     }
   };
 
@@ -239,10 +248,14 @@ export default function BookingForm() {
     }
 
     const price = selectedPkg.prices?.[size] || 0;
+    const keepSavedDuration = skipInitialEditDurationRef.current;
+    skipInitialEditDurationRef.current = false;
     setFormData((prev) => ({
       ...prev,
       standardPrice: price,
-      estimatedDurationHours: selectedPkg.estimatedDurationHours || prev.estimatedDurationHours,
+      estimatedDurationHours: keepSavedDuration
+        ? prev.estimatedDurationHours
+        : selectedPkg.estimatedDurationHours || prev.estimatedDurationHours,
     }));
   }, [formData.packageId, formData.vehicleId, formData.newVehicleSize, isNewVehicle, packages, vehicles]);
 
@@ -482,6 +495,7 @@ export default function BookingForm() {
     formData.staffIds.forEach((sid) => {
       const staffName = staffList.find((s) => s.id === sid)?.fullName || `Staf #${sid}`;
       dayBookings.forEach((b) => {
+        if (editId && b.id === Number(editId)) return;
         if (b.status === 'CANCELLED') return;
         if (!b.assignedStaff?.some((s) => s.id === sid)) return;
         const bStart = toMinutes(b.startTime);

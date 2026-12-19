@@ -1,14 +1,9 @@
 import { useState, useEffect } from 'react';
 import {
-  Tag,
   Plus,
   ShieldCheck,
   Clock,
   Edit2,
-  CheckCircle,
-  XCircle,
-  Package,
-  Layers,
   Sparkles,
 } from 'lucide-react';
 import { serviceAPI } from '../services/api';
@@ -20,7 +15,7 @@ export default function ServicesPricing() {
   const [categories, setCategories] = useState([]);
   const [packages, setPackages] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
 
   // Edit / Create Package Modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -58,7 +53,7 @@ export default function ServicesPricing() {
       if (catRes.data && catRes.data.length > 0 && !selectedCategory) {
         setSelectedCategory(catRes.data[0].id);
       }
-    } catch (err) {
+    } catch {
       showToast('Gagal memuat katalog layanan', 'error');
     } finally {
       setLoading(false);

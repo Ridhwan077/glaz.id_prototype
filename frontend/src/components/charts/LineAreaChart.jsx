@@ -8,6 +8,8 @@
  *  - band: { lower: number[], upper: number[], color? } | null
  *  - formatValue: (v) => string
  */
+import { useId } from 'react';
+
 export default function LineAreaChart({
   labels = [],
   series = [],
@@ -15,6 +17,7 @@ export default function LineAreaChart({
   height = 260,
   formatValue = (v) => v,
 }) {
+  const reactGradId = useId();
   const W = 720;
   const H = height;
   const pad = { left: 68, right: 22, top: 22, bottom: 36 };
@@ -61,7 +64,7 @@ export default function LineAreaChart({
   }
 
   const labelStep = n > 9 ? Math.ceil(n / 9) : 1;
-  const gradId = `linearea-${series.map((s) => s.key).join('-')}`;
+  const gradId = `linearea-${reactGradId.replace(/:/g, '')}`;
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img">

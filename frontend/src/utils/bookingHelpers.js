@@ -49,7 +49,7 @@ export function formatTimeRange(startTime, durationHours) {
   const totalMinutes = hh * 60 + mm + Math.round(Number(durationHours) * 60);
   const endH = String(Math.floor(totalMinutes / 60) % 24).padStart(2, '0');
   const endM = String(totalMinutes % 60).padStart(2, '0');
-  return `${start} – ${endH}:${endM} WIB`;
+  return `${start} - ${endH}:${endM} WIB`;
 }
 
 /**
@@ -74,7 +74,7 @@ export function stripRescheduleMarkers(notes) {
 export function getGoogleMapsUrl(address) {
   if (!address || !String(address).trim()) return null;
   const trimmed = String(address).trim();
-  const urlMatch = trimmed.match(/https?:\/\/\S+/i);
+  const urlMatch = trimmed.match(/https?:\/\/[^\s,;)"]+/i);
   if (urlMatch) {
     return urlMatch[0];
   }
