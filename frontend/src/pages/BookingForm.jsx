@@ -914,7 +914,7 @@ export default function BookingForm() {
                 type="number"
                 min="0.25"
                 max="240"
-                step="0.5"
+                step="0.25"
                 value={formData.estimatedDurationHours}
                 onChange={(e) => setFormData({ ...formData, estimatedDurationHours: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg bg-input-bg border border-input-border text-sm text-text-primary focus:outline-none focus:border-primary font-mono"
