@@ -13,7 +13,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [systemOnline, setSystemOnline] = useState(null); // null = memeriksa
+  const [systemOnline, setSystemOnline] = useState(false); // default merah (fail-closed) sampai backend terbukti UP
 
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -24,7 +24,11 @@ export default function Login() {
     const check = async () => {
       try {
         const res = await systemAPI.health();
-        if (active) setSystemOnline(res.status < 500);
+        const isUp =
+          res.status === 200 &&
+          res.data?.status === 'UP' &&
+          res.data?.database === 'UP';
+        if (active) setSystemOnline(isUp);
       } catch {
         if (active) setSystemOnline(false);
       }
