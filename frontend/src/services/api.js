@@ -165,8 +165,8 @@ export const bookingRequestAPI = {
   reject: (id) => api.delete(`/booking-requests/${id}`),
 };
 
-// Cek koneksi sistem & database (probe endpoint publik; status < 500 = terhubung)
+// Cek koneksi sistem & database lewat endpoint publik dedicated (/api/public/health)
 export const systemAPI = {
   health: () =>
-    api.get('/public/booking-links/__healthcheck__', { validateStatus: () => true }),
+    api.get('/public/health', { timeout: 5000, validateStatus: () => true }),
 };
