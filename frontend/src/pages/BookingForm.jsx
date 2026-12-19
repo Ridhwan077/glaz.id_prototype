@@ -187,6 +187,9 @@ export default function BookingForm() {
               cRes.data.find((c) => c.id === Number(preselectedCustomerId))) ||
             cRes.data[0];
           setFormData((prev) => ({ ...prev, customerId: initialCustomer.id }));
+          if (preselectedCustomerId) {
+            setCustomerQuery(initialCustomer.name || '');
+          }
           loadVehiclesForCustomer(initialCustomer.id, preselectedVehicleId);
         } else {
           setIsNewCustomer(true);
@@ -909,6 +912,8 @@ export default function BookingForm() {
               </label>
               <input
                 type="number"
+                min="0.25"
+                max="240"
                 step="0.5"
                 value={formData.estimatedDurationHours}
                 onChange={(e) => setFormData({ ...formData, estimatedDurationHours: e.target.value })}
@@ -965,6 +970,8 @@ export default function BookingForm() {
                   </label>
                   <input
                     type="number"
+                    min="0"
+                    max="1000"
                     step="0.5"
                     value={formData.distanceKm}
                     onChange={(e) => setFormData({ ...formData, distanceKm: e.target.value })}
@@ -987,6 +994,8 @@ export default function BookingForm() {
                     </div>
                     <input
                       type="number"
+                      min="0"
+                      max="100000000"
                       value={formData.travelFee}
                       onChange={(e) => {
                         setTravelFeeManual(true);
@@ -1156,6 +1165,8 @@ export default function BookingForm() {
                 <div className="space-y-2 pt-2">
                   <input
                     type="number"
+                    min="0"
+                    max="1000000000"
                     value={formData.customPrice}
                     onChange={(e) => setFormData({ ...formData, customPrice: e.target.value })}
                     placeholder="Nominal harga khusus (Rp)"

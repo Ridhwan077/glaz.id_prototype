@@ -200,6 +200,13 @@ export default function StaffManagement() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (staffForm.commissionRate !== '' && staffForm.commissionRate !== null) {
+      const pct = parseFloat(staffForm.commissionRate);
+      if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+        showToast('Komisi teknisi harus antara 0% sampai 100%', 'warning');
+        return;
+      }
+    }
     setSubmitting(true);
 
     const payload = {
@@ -207,7 +214,7 @@ export default function StaffManagement() {
       commissionRate:
         staffForm.commissionRate === '' || staffForm.commissionRate === null
           ? null
-          : parseFloat(staffForm.commissionRate),
+          : parseFloat(staffForm.commissionRate) / 100,
     };
 
     try {
@@ -720,6 +727,7 @@ export default function StaffManagement() {
               <input
                 type="number"
                 min="0"
+                max="100"
                 step="0.5"
                 value={staffForm.commissionRate}
                 onChange={(e) => setStaffForm({ ...staffForm, commissionRate: e.target.value })}

@@ -1353,6 +1353,8 @@ export default function FinancePage() {
             </label>
             <input
               type="number"
+              min="1"
+              max="10000000000"
               required
               value={expenseForm.amount}
               onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })}

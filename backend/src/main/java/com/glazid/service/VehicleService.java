@@ -4,6 +4,7 @@ import com.glazid.dto.VehicleDto;
 import com.glazid.dto.VehicleRequest;
 import com.glazid.entity.Customer;
 import com.glazid.entity.Vehicle;
+import com.glazid.repository.BookingRepository;
 import com.glazid.repository.CustomerRepository;
 import com.glazid.repository.VehicleRepository;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +20,7 @@ public class VehicleService {
 
     private final VehicleRepository vehicleRepository;
     private final CustomerRepository customerRepository;
+    private final BookingRepository bookingRepository;
 
     @Transactional(readOnly = true)
     public List<VehicleDto> getVehiclesByCustomerId(Long customerId) {
@@ -55,12 +57,12 @@ public class VehicleService {
 
         Vehicle vehicle = Vehicle.builder()
                 .customer(customer)
-                .brand(request.getBrand())
-                .model(request.getModel())
+                .brand(request.getBrand().trim())
+                .model(request.getModel().trim())
                 .size(size)
-                .plateNumber(request.getPlateNumber())
-                .color(request.getColor())
-                .notes(request.getNotes())
+                .plateNumber(normalizePlate(request.getPlateNumber()))
+                .color(trimToNull(request.getColor()))
+                .notes(trimToNull(request.getNotes()))
                 .build();
 
         Vehicle saved = vehicleRepository.save(vehicle);
@@ -79,12 +81,12 @@ public class VehicleService {
             throw new IllegalArgumentException("Ukuran kendaraan tidak valid. Pilihan: S, M, L, XL");
         }
 
-        vehicle.setBrand(request.getBrand());
-        vehicle.setModel(request.getModel());
+        vehicle.setBrand(request.getBrand().trim());
+        vehicle.setModel(request.getModel().trim());
         vehicle.setSize(size);
-        vehicle.setPlateNumber(request.getPlateNumber());
-        vehicle.setColor(request.getColor());
-        vehicle.setNotes(request.getNotes());
+        vehicle.setPlateNumber(normalizePlate(request.getPlateNumber()));
+        vehicle.setColor(trimToNull(request.getColor()));
+        vehicle.setNotes(trimToNull(request.getNotes()));
 
         Vehicle updated = vehicleRepository.save(vehicle);
         return toDto(updated);
@@ -94,7 +96,24 @@ public class VehicleService {
     public void deleteVehicle(Long id) {
         Vehicle vehicle = vehicleRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Kendaraan tidak ditemukan dengan ID: " + id));
+        int bookingCount = bookingRepository.findByVehicleId(id).size();
+        if (bookingCount > 0) {
+            throw new IllegalStateException(
+                    "Kendaraan tidak dapat dihapus karena masih memiliki " + bookingCount + " riwayat booking."
+            );
+        }
         vehicleRepository.delete(vehicle);
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String normalizePlate(String plate) {
+        String trimmed = trimToNull(plate);
+        return trimmed != null ? trimmed.toUpperCase() : null;
     }
 
     private VehicleDto toDto(Vehicle v) {

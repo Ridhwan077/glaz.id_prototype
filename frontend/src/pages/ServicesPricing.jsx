@@ -105,6 +105,18 @@ export default function ServicesPricing() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const dur = Number(packageForm.estimatedDurationHours);
+    if (packageForm.estimatedDurationHours !== '' && (!Number.isFinite(dur) || dur < 0.25 || dur > 240)) {
+      showToast('Estimasi durasi paket harus antara 0,25 sampai 240 jam', 'warning');
+      return;
+    }
+    for (const sz of ['S', 'M', 'L', 'XL']) {
+      const p = Number(packageForm.prices[sz]);
+      if (!Number.isFinite(p) || p < 0 || p > 500000000) {
+        showToast(`Harga paket ukuran ${sz} harus antara Rp 0 dan Rp 500.000.000`, 'warning');
+        return;
+      }
+    }
     setSubmitting(true);
     try {
       if (editingPackage) {
@@ -241,27 +253,27 @@ export default function ServicesPricing() {
                 Matriks Harga Berdasarkan Ukuran Mobil
               </span>
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="p-2 rounded bg-card-bg-alt border border-border/60 flex items-center justify-between">
-                  <span className="font-bold text-text-muted font-mono">S</span>
-                  <span className="font-mono font-semibold text-text-primary">
+                <div className="p-2 rounded bg-card-bg-alt border border-border/60 flex items-center justify-between gap-2 min-w-0">
+                  <span className="font-bold text-text-muted font-mono flex-shrink-0">S</span>
+                  <span className="font-mono font-semibold text-text-primary truncate" title={formatRupiah(pkg.prices?.S)}>
                     {formatRupiah(pkg.prices?.S)}
                   </span>
                 </div>
-                <div className="p-2 rounded bg-card-bg-alt border border-border/60 flex items-center justify-between">
-                  <span className="font-bold text-text-muted font-mono">M</span>
-                  <span className="font-mono font-semibold text-text-primary">
+                <div className="p-2 rounded bg-card-bg-alt border border-border/60 flex items-center justify-between gap-2 min-w-0">
+                  <span className="font-bold text-text-muted font-mono flex-shrink-0">M</span>
+                  <span className="font-mono font-semibold text-text-primary truncate" title={formatRupiah(pkg.prices?.M)}>
                     {formatRupiah(pkg.prices?.M)}
                   </span>
                 </div>
-                <div className="p-2 rounded bg-card-bg-alt border border-border/60 flex items-center justify-between">
-                  <span className="font-bold text-text-muted font-mono">L</span>
-                  <span className="font-mono font-semibold text-text-primary">
+                <div className="p-2 rounded bg-card-bg-alt border border-border/60 flex items-center justify-between gap-2 min-w-0">
+                  <span className="font-bold text-text-muted font-mono flex-shrink-0">L</span>
+                  <span className="font-mono font-semibold text-text-primary truncate" title={formatRupiah(pkg.prices?.L)}>
                     {formatRupiah(pkg.prices?.L)}
                   </span>
                 </div>
-                <div className="p-2 rounded bg-card-bg-alt border border-border/60 flex items-center justify-between">
-                  <span className="font-bold text-text-muted font-mono">XL</span>
-                  <span className="font-mono font-bold text-emerald-400">
+                <div className="p-2 rounded bg-card-bg-alt border border-border/60 flex items-center justify-between gap-2 min-w-0">
+                  <span className="font-bold text-text-muted font-mono flex-shrink-0">XL</span>
+                  <span className="font-mono font-bold text-emerald-400 truncate" title={formatRupiah(pkg.prices?.XL)}>
                     {formatRupiah(pkg.prices?.XL)}
                   </span>
                 </div>
@@ -372,6 +384,8 @@ export default function ServicesPricing() {
               </label>
               <input
                 type="number"
+                min="0.25"
+                max="240"
                 step="0.5"
                 value={packageForm.estimatedDurationHours}
                 onChange={(e) => setPackageForm({ ...packageForm, estimatedDurationHours: parseFloat(e.target.value) || 0 })}
@@ -390,6 +404,8 @@ export default function ServicesPricing() {
                 <span className="block text-[11px] text-text-muted mb-1 font-mono">Size S</span>
                 <input
                   type="number"
+                  min="0"
+                  max="500000000"
                   required
                   value={packageForm.prices.S}
                   onChange={(e) =>
@@ -405,6 +421,8 @@ export default function ServicesPricing() {
                 <span className="block text-[11px] text-text-muted mb-1 font-mono">Size M</span>
                 <input
                   type="number"
+                  min="0"
+                  max="500000000"
                   required
                   value={packageForm.prices.M}
                   onChange={(e) =>
@@ -420,6 +438,8 @@ export default function ServicesPricing() {
                 <span className="block text-[11px] text-text-muted mb-1 font-mono">Size L</span>
                 <input
                   type="number"
+                  min="0"
+                  max="500000000"
                   required
                   value={packageForm.prices.L}
                   onChange={(e) =>
@@ -435,6 +455,8 @@ export default function ServicesPricing() {
                 <span className="block text-[11px] text-text-muted mb-1 font-mono">Size XL</span>
                 <input
                   type="number"
+                  min="0"
+                  max="500000000"
                   required
                   value={packageForm.prices.XL}
                   onChange={(e) =>

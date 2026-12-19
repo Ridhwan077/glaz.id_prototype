@@ -52,6 +52,12 @@ public class BookingLinkService {
     private final BookingService bookingService;
     private final ServicePackageService servicePackageService;
 
+    private static final java.time.ZoneId WIB = java.time.ZoneId.of("Asia/Jakarta");
+    private static final double MAX_DISTANCE_KM = 1000.0;
+    private static final double MAX_TRAVEL_FEE = 100_000_000.0;
+    private static final double MAX_CUSTOM_PRICE = 1_000_000_000.0;
+    private static final double MAX_DURATION_HOURS = 240.0;
+
     @Value("${app.public-link.frontend-base-url:http://localhost:5173}")
     private String frontendBaseUrl;
 
@@ -65,7 +71,7 @@ public class BookingLinkService {
     public BookingLinkResponse createLink(String username) {
         User creator = username != null ? userRepository.findByUsername(username).orElse(null) : null;
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(WIB);
         String token = generateSecureToken();
 
         BookingLink link = BookingLink.builder()
@@ -85,7 +91,7 @@ public class BookingLinkService {
     @Transactional(readOnly = true)
     public List<BookingLinkResponse> getActiveLinks() {
         return bookingLinkRepository
-                .findByUsedAtIsNullAndExpiresAtAfterOrderByCreatedAtDesc(LocalDateTime.now())
+                .findByUsedAtIsNullAndExpiresAtAfterOrderByCreatedAtDesc(LocalDateTime.now(WIB))
                 .stream()
                 .map(this::toLinkResponse)
                 .collect(Collectors.toList());
@@ -98,7 +104,7 @@ public class BookingLinkService {
     @Transactional(noRollbackFor = BookingLinkException.class)
     public PublicBookingLinkStatusDto getLinkStatus(String token) {
         BookingLink link = requireValidLink(token);
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(WIB);
         long remainingSeconds = Math.max(0L, Duration.between(now, link.getExpiresAt()).getSeconds());
 
         List<ServiceCategoryDto> activeCategories = servicePackageService.getAllCategories().stream()
@@ -150,7 +156,7 @@ public class BookingLinkService {
             throw new IllegalArgumentException("Format tanggal atau jam tidak valid");
         }
 
-        if (preferredDate.isBefore(LocalDate.now())) {
+        if (preferredDate.isBefore(LocalDate.now(WIB))) {
             throw new IllegalArgumentException("Tanggal booking tidak boleh sebelum hari ini");
         }
 
@@ -317,6 +323,9 @@ public class BookingLinkService {
                 .orElse(0.0);
 
         boolean isCustom = request.getCustomPrice() != null && request.getCustomPrice() >= 0;
+        if (request.getCustomPrice() != null && (!Double.isFinite(request.getCustomPrice()) || request.getCustomPrice() < 0 || request.getCustomPrice() > MAX_CUSTOM_PRICE)) {
+            throw new IllegalArgumentException("Harga khusus harus antara Rp 0 dan Rp 1.000.000.000");
+        }
         Double servicePrice = isCustom ? request.getCustomPrice() : standardPrice;
 
         Booking.BookingLocation location = item.getLocation();
@@ -325,6 +334,12 @@ public class BookingLinkService {
         }
 
         Double distanceKm = location == Booking.BookingLocation.HOME_SERVICE ? request.getDistanceKm() : null;
+        if (distanceKm != null && (!Double.isFinite(distanceKm) || distanceKm < 0 || distanceKm > MAX_DISTANCE_KM)) {
+            throw new IllegalArgumentException("Jarak Home Service harus antara 0 dan 1.000 km");
+        }
+        if (request.getTravelFee() != null && (!Double.isFinite(request.getTravelFee()) || request.getTravelFee() < 0 || request.getTravelFee() > MAX_TRAVEL_FEE)) {
+            throw new IllegalArgumentException("Uang jalan harus antara Rp 0 dan Rp 100.000.000");
+        }
         Double travelFee = 0.0;
         if (location == Booking.BookingLocation.HOME_SERVICE) {
             travelFee = request.getTravelFee() != null
@@ -343,13 +358,16 @@ public class BookingLinkService {
             throw new IllegalArgumentException("Booking baru tidak dapat langsung dibuat dengan status DONE");
         }
 
+        if (request.getEstimatedDurationHours() != null && (!Double.isFinite(request.getEstimatedDurationHours()) || request.getEstimatedDurationHours() < 0.25 || request.getEstimatedDurationHours() > MAX_DURATION_HOURS)) {
+            throw new IllegalArgumentException("Estimasi durasi harus antara 0,25 jam dan 240 jam");
+        }
         Double duration = request.getEstimatedDurationHours() != null && request.getEstimatedDurationHours() > 0
                 ? request.getEstimatedDurationHours()
                 : (pkg.getEstimatedDurationHours() != null ? pkg.getEstimatedDurationHours() : 3.0);
 
         LocalDate bookingDate = request.getBookingDate() != null
                 ? request.getBookingDate()
-                : (item.getPreferredDate() != null ? item.getPreferredDate() : LocalDate.now());
+                : (item.getPreferredDate() != null ? item.getPreferredDate() : LocalDate.now(WIB));
 
         LocalTime startTime = request.getStartTime() != null
                 ? request.getStartTime()
@@ -434,7 +452,7 @@ public class BookingLinkService {
     @Scheduled(fixedRate = 300_000)
     @Transactional
     public void cleanupExpiredLinks() {
-        long deleted = bookingLinkRepository.deleteByExpiresAtBefore(LocalDateTime.now());
+        long deleted = bookingLinkRepository.deleteByExpiresAtBefore(LocalDateTime.now(WIB));
         if (deleted > 0) {
             log.info("Auto-cleanup menghapus {} token booking_links yang sudah kadaluwarsa", deleted);
         }
@@ -456,7 +474,7 @@ public class BookingLinkService {
                         "Link booking tidak valid, sudah digunakan, atau sudah kadaluwarsa."
                 ));
 
-        if (LocalDateTime.now().isAfter(link.getExpiresAt())) {
+        if (LocalDateTime.now(WIB).isAfter(link.getExpiresAt())) {
             bookingLinkRepository.delete(link);
             throw new BookingLinkException(
                     HttpStatus.GONE,

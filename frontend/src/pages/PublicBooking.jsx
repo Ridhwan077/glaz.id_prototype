@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   User,
@@ -15,6 +15,8 @@ import {
 import GlazLogo from '../components/ui/GlazLogo';
 import ThemeToggle from '../components/ui/ThemeToggle';
 import { publicBookingAPI } from '../services/api';
+import { useToast } from '../components/ui/Toast';
+import { getLocalIsoDate } from '../utils/bookingHelpers';
 
 const SIZE_OPTIONS = [
   { value: 'S', label: 'S - City car / Hatchback kecil (Brio, Yaris, Raize)' },
@@ -38,6 +40,9 @@ export default function PublicBooking() {
 
   const [status, setStatus] = useState('idle'); // idle | submitting | success
   const [errorMsg, setErrorMsg] = useState('');
+  const errorBannerRef = useRef(null);
+  const { showToast } = useToast();
+  const minBookingDate = getLocalIsoDate();
   const [form, setForm] = useState({
     name: '',
     phone: '',
@@ -89,19 +94,31 @@ export default function PublicBooking() {
     };
   }, [token]);
 
+  const showFormError = (msg) => {
+    setErrorMsg(msg);
+    setStatus('error');
+    showToast(msg, 'error');
+    requestAnimationFrame(() => {
+      errorBannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (form.preferredDate && form.preferredDate < minBookingDate) {
+      showFormError('Tanggal booking tidak boleh sebelum hari ini');
+      return;
+    }
     setStatus('submitting');
     setErrorMsg('');
     try {
       await publicBookingAPI.submit(token, form);
       setStatus('success');
     } catch (err) {
-      setErrorMsg(
+      showFormError(
         err.response?.data?.message ||
           'Gagal mengirim permintaan. Pastikan tautan masih berlaku, atau hubungi kami via WhatsApp.'
       );
-      setStatus('error');
     }
   };
 
@@ -164,7 +181,11 @@ export default function PublicBooking() {
         ) : (
           <form onSubmit={handleSubmit} className="space-y-5">
             {status === 'error' && (
-              <div className="p-3.5 rounded-lg bg-danger/18 border border-danger/45 text-danger text-xs flex items-start gap-2.5">
+              <div
+                ref={errorBannerRef}
+                role="alert"
+                className="p-3.5 rounded-lg bg-danger/18 border border-danger/45 text-danger text-xs flex items-start gap-2.5"
+              >
                 <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
                 <span>{errorMsg}</span>
               </div>
@@ -377,6 +398,7 @@ export default function PublicBooking() {
                   <label className={labelClass}>Tanggal</label>
                   <input
                     type="date"
+                    min={minBookingDate}
                     value={form.preferredDate}
                     onChange={(e) => set('preferredDate', e.target.value)}
                     className={inputClass}
@@ -427,7 +449,7 @@ export default function PublicBooking() {
 
             <p className="text-[11px] text-text-muted text-center">
               Tautan ini sekali pakai dan berlaku terbatas
-              {expiresAt ? ` (sampai ${new Date(expiresAt).toLocaleString('id-ID')})` : ''}. Harga
+              {expiresAt ? ` (sampai ${new Date(expiresAt).toLocaleString('id-ID')} WIB)` : ''}. Harga
               final ditentukan setelah pengecekan kendaraan.
             </p>
           </form>
