@@ -71,8 +71,34 @@ public class ServicePackageService {
                 .orElse(0.0);
     }
 
+    private static final double MAX_PACKAGE_PRICE = 500_000_000.0;
+    private static final double MAX_DURATION_HOURS = 240.0;
+    private static final int MAX_MAINTENANCE_DAYS = 3650;
+
+    private void validatePackageRequest(ServicePackageRequest request) {
+        Double dur = request.getEstimatedDurationHours();
+        if (dur != null && (!Double.isFinite(dur) || dur < 0.25 || dur > MAX_DURATION_HOURS)) {
+            throw new IllegalArgumentException("Estimasi durasi paket harus antara 0,25 jam dan 240 jam");
+        }
+        Integer days = resolveMaintenanceDays(request);
+        if (days != null && (days < 0 || days > MAX_MAINTENANCE_DAYS)) {
+            throw new IllegalArgumentException("Interval maintenance harus antara 0 dan 3.650 hari");
+        }
+        if (request.getPrices() != null) {
+            for (Map.Entry<String, Double> entry : request.getPrices().entrySet()) {
+                Double p = entry.getValue();
+                if (p == null || !Double.isFinite(p) || p < 0 || p > MAX_PACKAGE_PRICE) {
+                    throw new IllegalArgumentException(
+                            "Harga paket ukuran " + entry.getKey().toUpperCase() + " harus antara Rp 0 dan Rp 500.000.000"
+                    );
+                }
+            }
+        }
+    }
+
     @Transactional
     public ServicePackageDto createPackage(ServicePackageRequest request) {
+        validatePackageRequest(request);
         ServiceCategory category = categoryRepository.findById(request.getCategoryId())
                 .orElseThrow(() -> new IllegalArgumentException("Kategori tidak ditemukan dengan ID: " + request.getCategoryId()));
 
@@ -110,6 +136,7 @@ public class ServicePackageService {
 
     @Transactional
     public ServicePackageDto updatePackage(Long id, ServicePackageRequest request) {
+        validatePackageRequest(request);
         ServicePackage pkg = packageRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Paket tidak ditemukan dengan ID: " + id));
 

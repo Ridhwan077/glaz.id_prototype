@@ -80,7 +80,7 @@ public class StaffService {
                 .address(request.getAddress())
                 .homeArea(request.getHomeArea())
                 .position(request.getPosition() != null ? request.getPosition() : "Detailer")
-                .commissionRate(request.getCommissionRate())
+                .commissionRate(normalizeCommissionRate(request.getCommissionRate()))
                 .isActive(request.getIsActive() != null ? request.getIsActive() : true)
                 .build();
 
@@ -113,7 +113,7 @@ public class StaffService {
         if (request.getPosition() != null) {
             staff.setPosition(request.getPosition());
         }
-        staff.setCommissionRate(request.getCommissionRate());
+        staff.setCommissionRate(normalizeCommissionRate(request.getCommissionRate()));
 
         Staff updated = staffRepository.save(staff);
         return toDto(updated);
@@ -152,6 +152,20 @@ public class StaffService {
             user.setIsActive(false);
             userRepository.save(user);
         }
+    }
+
+    /**
+     * Accepts either decimal fraction (0..1, e.g. 0.05 = 5%) or percentage (1..100, e.g. 10 = 10%)
+     * and stores normalized decimal fraction fitting MySQL DECIMAL(5,4).
+     */
+    private Double normalizeCommissionRate(Double raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (!Double.isFinite(raw) || raw < 0 || raw > 100.0) {
+            throw new IllegalArgumentException("Komisi teknisi harus antara 0% sampai 100%");
+        }
+        return raw > 1.0 ? raw / 100.0 : raw;
     }
 
     public StaffDto toDto(Staff s) {

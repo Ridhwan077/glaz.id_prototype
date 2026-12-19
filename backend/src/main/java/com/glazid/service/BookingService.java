@@ -217,8 +217,29 @@ public class BookingService {
         return getBookingById(id, null);
     }
 
+    private static final double MAX_DISTANCE_KM = 1000.0;
+    private static final double MAX_TRAVEL_FEE = 100_000_000.0;
+    private static final double MAX_CUSTOM_PRICE = 1_000_000_000.0;
+    private static final double MAX_DURATION_HOURS = 240.0;
+
+    private void validateNumericBounds(Double distanceKm, Double travelFee, Double customPrice, Double durationHours) {
+        if (distanceKm != null && (!Double.isFinite(distanceKm) || distanceKm < 0 || distanceKm > MAX_DISTANCE_KM)) {
+            throw new IllegalArgumentException("Jarak Home Service harus antara 0 dan 1.000 km");
+        }
+        if (travelFee != null && (!Double.isFinite(travelFee) || travelFee < 0 || travelFee > MAX_TRAVEL_FEE)) {
+            throw new IllegalArgumentException("Uang jalan harus antara Rp 0 dan Rp 100.000.000");
+        }
+        if (customPrice != null && (!Double.isFinite(customPrice) || customPrice < 0 || customPrice > MAX_CUSTOM_PRICE)) {
+            throw new IllegalArgumentException("Harga khusus harus antara Rp 0 dan Rp 1.000.000.000");
+        }
+        if (durationHours != null && (!Double.isFinite(durationHours) || durationHours < 0.25 || durationHours > MAX_DURATION_HOURS)) {
+            throw new IllegalArgumentException("Estimasi durasi harus antara 0,25 jam dan 240 jam");
+        }
+    }
+
     @Transactional
     public BookingDto createBooking(BookingRequest request, String username) {
+        validateNumericBounds(request.getDistanceKm(), request.getTravelFee(), request.getCustomPrice(), request.getEstimatedDurationHours());
         Customer customer = customerRepository.findById(request.getCustomerId())
                 .orElseThrow(() -> new IllegalArgumentException("Pelanggan tidak ditemukan dengan ID: " + request.getCustomerId()));
 
@@ -322,6 +343,7 @@ public class BookingService {
 
     @Transactional
     public BookingDto updateBooking(Long id, BookingRequest request) {
+        validateNumericBounds(request.getDistanceKm(), request.getTravelFee(), request.getCustomPrice(), request.getEstimatedDurationHours());
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Booking tidak ditemukan dengan ID: " + id));
         if (booking.getStatus() == Booking.BookingStatus.DONE) {

@@ -84,15 +84,19 @@ public class FinanceService {
 
     @Transactional
     public CashTransactionDto recordExpense(CashTransactionRequest request, String username) {
+        Double amount = request.getAmount();
+        if (amount == null || !Double.isFinite(amount) || amount <= 0 || amount > 10_000_000_000.0) {
+            throw new IllegalArgumentException("Nominal pengeluaran harus lebih dari Rp 0 dan maksimal Rp 10.000.000.000");
+        }
         User recorder = userRepository.findByUsername(username).orElse(null);
 
         CashTransaction transaction = CashTransaction.builder()
                 .type(CashTransaction.TransactionType.CASH_OUT)
-                .amount(request.getAmount())
+                .amount(amount)
                 .category(request.getCategory() != null ? request.getCategory() : "Operasional")
                 .description(request.getDescription())
                 .notes(request.getNotes())
-                .transactionDate(request.getTransactionDate() != null ? request.getTransactionDate() : LocalDate.now())
+                .transactionDate(request.getTransactionDate() != null ? request.getTransactionDate() : LocalDate.now(java.time.ZoneId.of("Asia/Jakarta")))
                 .recordedBy(recorder)
                 .build();
 

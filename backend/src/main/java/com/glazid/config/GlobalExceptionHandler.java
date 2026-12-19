@@ -114,10 +114,33 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        String detail = ex.getMostSpecificCause() != null ? ex.getMostSpecificCause().getMessage() : ex.getMessage();
+        String lower = detail != null ? detail.toLowerCase() : "";
+        log.warn("Data integrity violation: {}", detail);
+
         Map<String, Object> error = new HashMap<>();
+        if (lower.contains("out of range") || lower.contains("data truncation") || lower.contains("too long")) {
+            error.put("status", HttpStatus.BAD_REQUEST.value());
+            error.put("error", "Bad Request");
+            error.put("message", "Nilai angka atau panjang teks melebihi batas yang diperbolehkan.");
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
+        }
+        if (lower.contains("foreign key") || lower.contains("cannot delete or update a parent row")) {
+            error.put("status", HttpStatus.CONFLICT.value());
+            error.put("error", "Conflict");
+            error.put("message", "Data tidak dapat dihapus atau diubah karena masih terhubung dengan data booking atau riwayat lain.");
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
+        }
+        if (lower.contains("duplicate") || lower.contains("unique") || lower.contains("uq_")) {
+            error.put("status", HttpStatus.CONFLICT.value());
+            error.put("error", "Conflict");
+            error.put("message", "Data sudah terdaftar (pastikan data unik seperti nomor telepon atau username belum digunakan).");
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
+        }
+
         error.put("status", HttpStatus.CONFLICT.value());
         error.put("error", "Conflict");
-        error.put("message", "Data duplikat atau melanggar relasi database (pastikan data unik seperti nomor telepon belum terdaftar)");
+        error.put("message", "Data tidak dapat disimpan karena melanggar aturan integritas database.");
         return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
     }
 

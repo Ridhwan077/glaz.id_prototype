@@ -5,6 +5,7 @@ import com.glazid.dto.CustomerRequest;
 import com.glazid.dto.VehicleDto;
 import com.glazid.entity.Customer;
 import com.glazid.entity.Vehicle;
+import com.glazid.repository.BookingRepository;
 import com.glazid.repository.CustomerRepository;
 import com.glazid.repository.VehicleRepository;
 import com.glazid.util.PhoneNormalizer;
@@ -21,6 +22,7 @@ public class CustomerService {
 
     private final CustomerRepository customerRepository;
     private final VehicleRepository vehicleRepository;
+    private final BookingRepository bookingRepository;
 
     @Transactional(readOnly = true)
     public List<CustomerDto> getAllCustomers(String search) {
@@ -105,9 +107,9 @@ public class CustomerService {
 
         customer.setName(request.getName().trim());
         customer.setPhone(normalizedPhone);
-        customer.setAddress(request.getAddress());
-        customer.setArea(request.getArea());
-        customer.setNotes(request.getNotes());
+        customer.setAddress(trimToNull(request.getAddress()));
+        customer.setArea(trimToNull(request.getArea()));
+        customer.setNotes(trimToNull(request.getNotes()));
 
         Customer updated = customerRepository.save(customer);
         return toDtoShallow(updated);
@@ -117,7 +119,19 @@ public class CustomerService {
     public void deleteCustomer(Long id) {
         Customer customer = customerRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Pelanggan tidak ditemukan dengan ID: " + id));
+        int bookingCount = bookingRepository.findByCustomerId(id).size();
+        if (bookingCount > 0) {
+            throw new IllegalStateException(
+                    "Pelanggan tidak dapat dihapus karena masih memiliki " + bookingCount + " riwayat booking."
+            );
+        }
         customerRepository.delete(customer);
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private CustomerDto toDtoShallow(Customer c) {
