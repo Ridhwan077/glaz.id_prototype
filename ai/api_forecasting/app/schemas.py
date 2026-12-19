@@ -14,7 +14,9 @@ class MingguRiwayat(BaseModel):
     week_start: date = Field(description="Tanggal Senin awal minggu (YYYY-MM-DD)")
     bookings: int = Field(ge=0, description="Jumlah booking pada minggu itu")
     maintenance_bookings: int = Field(default=0, ge=0, description="Dari total booking, berapa yang servis berkala")
-    revenue_idr: Optional[float] = Field(default=None, ge=0, description="Pendapatan minggu itu (Rupiah), opsional")
+    revenue_idr: Optional[float] = Field(
+        default=None, ge=0, allow_inf_nan=False, description="Pendapatan minggu itu (Rupiah), opsional"
+    )
     priced_bookings: Optional[int] = Field(
         default=None, ge=0, description="Jumlah booking yang punya harga tercatat, opsional"
     )
@@ -43,6 +45,13 @@ class HariLibur(BaseModel):
 
 class PermintaanPrakiraan(BaseModel):
     target_week_start: date = Field(description="Senin awal minggu yang ingin diprakirakan")
+
+    @field_validator("target_week_start")
+    @classmethod
+    def target_harus_senin(cls, v: date) -> date:
+        if v.weekday() != 0:
+            raise ValueError("target_week_start harus hari Senin")
+        return v
     weekly_history: List[MingguRiwayat] = Field(
         max_length=MAKS_MINGGU_RIWAYAT,
         description="Riwayat mingguan, minimal 8 minggu berturut-turut berakhir di minggu terakhir yang sudah tutup buku",

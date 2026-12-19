@@ -36,6 +36,7 @@
   "target": "target_log_ratio",
   "inverse_formula": "predicted_bookings = max(0, expm1(log1p(roll4_bookings) + predicted_log_ratio))",
   "revenue_estimate": "estimated_revenue_idr = predicted_bookings * (sum(revenue_idr 8 minggu terakhir) / sum(bookings 8 minggu terakhir))",
+  "revenue_estimate_note": "Catatan bias: bila ada kunjungan tanpa harga pada 8 minggu terakhir, pembagi sum(bookings) menghasilkan estimasi lebih rendah dibanding sum(priced_bookings). Gunakan priced_bookings bila tersedia untuk perhitungan avg_ticket.",
   "daily_estimate": {
     "Senin": 0.0941,
     "Selasa": 0.1255,
@@ -154,7 +155,7 @@
     "Lakukan pembagian data berdasarkan waktu (kolom split), jangan acak.",
     "Jangan masukkan kolom shop sebagai fitur model.",
     "Evaluasi minimal pada tiga set uji: test, test_toko_baru, dan glaz_validation.",
-    "Bandingkan minimal 2 model (misalnya Ridge vs RandomForest, XGBoost, atau HistGradientBoosting dengan loss poisson) terhadap baseline naive_rata2_4minggu.",
+    "Bandingkan minimal 2 model (misalnya Ridge vs RandomForest, XGBoost, atau HistGradientBoosting dengan loss squared_error/absolute_error untuk target_log_ratio; loss poisson hanya berlaku bila target diganti ke jumlah target_bookings non-negatif) terhadap baseline naive_rata2_4minggu.",
     "Periksa apakah fitur hari libur membantu atau justru menurunkan hasil pada glaz_validation karena arah efek libur di GLAZ.ID berbeda dari bengkel pemerintah kota."
   ]
 }

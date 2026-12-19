@@ -71,7 +71,8 @@ API_KEY=kunci-anda ./scripts/contoh_curl.sh
 | `GEMINI_API_KEY` | *(kosong)* | Kosong = template. |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Ganti bila Google merilis atau menghentikan nama model. |
 | `LLM_TIMEOUT_MS` | `10000` | Batas waktu per panggilan Gemini. |
-| `LLM_MAX_ATTEMPTS` | `2` | Percobaan per request (jeda 1 dtk antar percobaan). |
+| `LLM_MAX_ATTEMPTS` | `2` | Percobaan per request (jeda eksponensial `2^i` detik: 1 dtk setelah percobaan pertama). |
+| `LLM_TEMPERATURE` | `0.1` | Temperatur generasi LLM Gemini (default rendah agar konsisten). |
 | `SUMMARY_CACHE_SIZE` | `256` | Cache ringkasan LLM di memori (per proses). |
 | `RAG_ENABLED` | `true` | `false` = endpoint `/v1/rag/*` mengembalikan HTTP 503. |
 | `RAG_PROVIDER` | `auto` | Provider generasi RAG: `auto`, `gemini`, `ollama`, atau `none`. |
@@ -241,7 +242,7 @@ Regenerasi `docs/openapi.json` bila skema berubah: `python scripts/export_openap
 - **Model:** `HistGradientBoostingRegressor` (`max_depth=3`, `learning_rate=0.05`, `max_iter=150`), dilatih pada data proxy Cincinnati (split `train`). Hanya **3 fitur**: `ratio_last_week`, `ratio_trend_4v8`, dan `maintenance_share_4w`. Fitur libur **tidak dipakai**.
 - **Fitur dihitung dari 8 minggu terakhir.** Model memprediksi log-rasio terhadap rata-rata 4 minggu, lalu `booking = max(expm1(log1p(roll4) + prediksi), 0)`. Tes memverifikasi fitur dan prediksi sama dengan definisi di notebook.
 - **scikit-learn harus 1.6.1.** File `.joblib` tidak kompatibel lintas versi. Saat start, aplikasi sengaja gagal dengan pesan jelas bila versi berbeda. Jangan upgrade sklearn tanpa melatih ulang dan mengekspor ulang model.
-- **Parameter rentang dan keyakinan belum dikalibrasi ulang untuk HGB.** `dispersi_a` dan ambang keyakinan di `artifacts/parameter_prakiraan.json` berasal dari DS untuk baseline naive dan bengkel proxy (`PARAMETER_DARI_PROXY`). Cakupan rentang 80% pada replay GLAZ.ID dengan model naive sekitar 95%, jadi rentang cenderung lebar.
+- **Parameter rentang dan keyakinan belum dikalibrasi ulang untuk HGB.** `dispersi_a` dan ambang keyakinan di `artifacts/parameter_prakiraan.json` berasal dari DS untuk baseline naive dan bengkel proxy (`PARAMETER_DARI_PROXY`). Cakupan rentang 80% pada replay GLAZ.ID dengan model naive sekitar 92,3% (39 minggu replay), jadi rentang cenderung lebar.
 - **Hasil evaluasi di notebook:** pada GLAZ.ID, WAPE `hgb_3_fitur` `0,2610` vs naive roll4 `0,2727`. Pada time-series CV toko kecil, HGB 3 fitur (`0,3671`) sedikit di bawah naive (`0,3617`). Selisihnya tipis sehingga akurasi nyata perlu dipantau setelah berjalan.
 - Estimasi pendapatan (`PENDAPATAN_BELUM_DIUJI`) belum divalidasi terhadap GLAZ.ID.
 - Lebaran: libur panjang tidak ditangani model (memicu peringatan saja).
@@ -301,6 +302,7 @@ app/
 artifacts/       Hasil ekspor notebook (model .joblib, parameter, katalog peringatan, & rag_docs/)
 examples/        Contoh request/response
 docs/openapi.json
+scripts/         Utilitas CLI (ics_parser.py, ics_to_request.py, export_openapi.py, contoh_curl.sh)
 tests/           Termasuk test_rag.py untuk RAG, prompt terstruktur, dan uji OOD
 ```
 

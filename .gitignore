@@ -22,19 +22,19 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-postman/
-dokumen-deploy/
 
 # Secrets & private raw data
 .env
 .env.*
 !.env.example
 *.ics
+data-science/data/raw/private/
 
-# Python caches & virtual environments
+# Python caches, notebooks & virtual environments
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ipynb_checkpoints/
 .venv/
 venv/
 ai/api_forecasting/artifacts/rag_chroma/
