@@ -176,15 +176,24 @@ export default function ServicesPricing() {
         {filteredPackages.map((pkg) => (
           <div
             key={pkg.id}
-            className="rounded-xl bg-card-bg border border-border/80 p-6 flex flex-col justify-between hover:border-emerald-500/55 transition-colors shadow-sm"
+            className={`rounded-xl bg-card-bg border border-border/80 p-6 flex flex-col justify-between hover:border-emerald-500/55 transition-colors shadow-sm ${
+              pkg.isActive === false ? 'opacity-65' : ''
+            }`}
           >
             <div>
               {/* Header Box */}
               <div className="flex items-start justify-between gap-3 mb-3">
                 <div>
-                  <span className="text-[10px] font-label font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/20 px-2 py-0.5 rounded border border-emerald-500/45">
-                    {pkg.categoryName}
-                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] font-label font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/20 px-2 py-0.5 rounded border border-emerald-500/45">
+                      {pkg.categoryName}
+                    </span>
+                    {pkg.isActive === false && (
+                      <span className="text-[10px] font-label font-bold uppercase tracking-wider text-danger bg-danger/15 px-2 py-0.5 rounded border border-danger/40">
+                        Nonaktif
+                      </span>
+                    )}
+                  </div>
                   <h3 className="text-lg font-heading font-bold text-text-primary mt-1.5">
                     {pkg.name}
                   </h3>
@@ -439,6 +448,26 @@ export default function ServicesPricing() {
               </div>
             </div>
           </div>
+
+          {/* STATUS AKTIF PAKET */}
+          <label className="flex items-start gap-2.5 p-3 rounded-lg bg-card-bg-alt border border-border/70 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={Boolean(packageForm.isActive)}
+              onChange={(e) =>
+                setPackageForm({ ...packageForm, isActive: e.target.checked })
+              }
+              className="mt-0.5 h-4 w-4 rounded border-input-border accent-primary cursor-pointer"
+            />
+            <div>
+              <span className="block text-xs font-label font-semibold text-text-primary">
+                Paket Aktif
+              </span>
+              <span className="block text-[11px] text-text-muted mt-0.5">
+                Paket nonaktif disembunyikan dari form booking publik tanpa menghapus riwayat booking lama.
+              </span>
+            </div>
+          </label>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-border">
             <Button
