@@ -160,7 +160,7 @@ public class DashboardService {
     @Transactional(readOnly = true)
     public DashboardStaffDto getStaffDashboard(Long staffId, LocalDate date) {
         if (date == null) {
-            date = LocalDate.now();
+            date = LocalDate.now(java.time.ZoneId.of("Asia/Jakarta"));
         }
 
         Staff staff = staffRepository.findById(staffId)

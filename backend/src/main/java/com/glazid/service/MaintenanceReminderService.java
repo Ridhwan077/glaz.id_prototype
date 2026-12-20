@@ -73,7 +73,7 @@ public class MaintenanceReminderService {
 
         reminder.setStatus(newStatus);
         if (newStatus == MaintenanceReminder.ReminderStatus.CONTACTED && reminder.getContactedAt() == null) {
-            reminder.setContactedAt(LocalDateTime.now());
+            reminder.setContactedAt(LocalDateTime.now(java.time.ZoneId.of("Asia/Jakarta")));
         }
         if (request.getFollowUpBookingId() != null) {
             Booking followUp = bookingRepository.findById(request.getFollowUpBookingId())
