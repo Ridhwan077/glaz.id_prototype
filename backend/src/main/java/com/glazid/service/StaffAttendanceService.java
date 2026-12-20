@@ -15,12 +15,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class StaffAttendanceService {
+
+    private static final ZoneId WIB = ZoneId.of("Asia/Jakarta");
 
     private final StaffAttendanceRepository attendanceRepository;
     private final StaffRepository staffRepository;
@@ -77,7 +80,7 @@ public class StaffAttendanceService {
 
     @Transactional(readOnly = true)
     public List<StaffAttendanceDto> getAttendanceByDate(LocalDate date) {
-        LocalDate target = date != null ? date : LocalDate.now();
+        LocalDate target = date != null ? date : LocalDate.now(WIB);
         return attendanceRepository.findByAttendanceDateOrderByCheckInAtAsc(target)
                 .stream()
                 .map(this::toDto)
@@ -95,7 +98,7 @@ public class StaffAttendanceService {
     @Transactional
     public StaffAttendanceDto checkIn(StaffAttendanceRequest request, String username) {
         Staff staff = resolveStaff(request != null ? request.getStaffId() : null, username);
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(WIB);
 
         if (attendanceRepository.findByStaffIdAndAttendanceDate(staff.getId(), today).isPresent()) {
             throw new IllegalArgumentException("Staf sudah melakukan check-in hari ini");
@@ -104,7 +107,7 @@ public class StaffAttendanceService {
         StaffAttendance attendance = StaffAttendance.builder()
                 .staff(staff)
                 .attendanceDate(today)
-                .checkInAt(LocalDateTime.now())
+                .checkInAt(LocalDateTime.now(WIB))
                 .note(request != null ? request.getNote() : null)
                 .build();
 
@@ -114,12 +117,16 @@ public class StaffAttendanceService {
     @Transactional
     public StaffAttendanceDto checkOut(StaffAttendanceRequest request, String username) {
         Staff staff = resolveStaff(request != null ? request.getStaffId() : null, username);
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(WIB);
 
         StaffAttendance attendance = attendanceRepository.findByStaffIdAndAttendanceDate(staff.getId(), today)
                 .orElseThrow(() -> new IllegalArgumentException("Belum ada data check-in untuk staf ini hari ini"));
 
-        attendance.setCheckOutAt(LocalDateTime.now());
+        if (attendance.getCheckOutAt() != null) {
+            throw new IllegalStateException("Staf sudah melakukan absen pulang hari ini");
+        }
+
+        attendance.setCheckOutAt(LocalDateTime.now(WIB));
         if (request != null && request.getNote() != null) {
             attendance.setNote(request.getNote());
         }

@@ -298,7 +298,14 @@ public class BookingService {
             duration = pkg.getEstimatedDurationHours() != null ? pkg.getEstimatedDurationHours() : 3.0;
         }
 
-        // 6. Validate technician schedule conflicts before saving
+        // 6. Validate vehicle & technician schedule conflicts before saving
+        validateVehicleScheduleConflict(
+                request.getBookingDate(),
+                request.getStartTime(),
+                duration,
+                vehicle.getId(),
+                null
+        );
         if (request.getStaffIds() != null && !request.getStaffIds().isEmpty()) {
             validateStaffScheduleConflict(
                     request.getBookingDate(),
@@ -431,7 +438,16 @@ public class BookingService {
             booking.setNotes(request.getNotes());
         }
 
-        // Validate technician schedule conflicts before persisting update
+        // Validate vehicle & technician schedule conflicts before persisting update
+        if (booking.getVehicle() != null) {
+            validateVehicleScheduleConflict(
+                    booking.getBookingDate(),
+                    booking.getStartTime(),
+                    booking.getEstimatedDurationHours(),
+                    booking.getVehicle().getId(),
+                    booking.getId()
+            );
+        }
         List<Long> effectiveStaffIds = request.getStaffIds() != null
                 ? request.getStaffIds()
                 : booking.getAssignedStaff().stream()
@@ -540,7 +556,19 @@ public class BookingService {
     public BookingDto reschedule(Long id, BookingRescheduleRequest request) {
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Booking tidak ditemukan dengan ID: " + id));
+        if (booking.getStatus() == Booking.BookingStatus.DONE) {
+            throw new IllegalStateException("Booking yang sudah selesai (DONE) tidak dapat dijadwalkan ulang");
+        }
 
+        if (booking.getVehicle() != null) {
+            validateVehicleScheduleConflict(
+                    request.getNewDate(),
+                    request.getNewStartTime(),
+                    booking.getEstimatedDurationHours(),
+                    booking.getVehicle().getId(),
+                    booking.getId()
+            );
+        }
         List<Long> assignedStaffIds = booking.getAssignedStaff().stream()
                 .map(bs -> bs.getStaff().getId())
                 .collect(Collectors.toList());
@@ -594,6 +622,66 @@ public class BookingService {
 
         // 4. Delete the booking entity
         bookingRepository.delete(booking);
+    }
+
+    /**
+     * Validates that the specified vehicle does not already have an overlapping active booking
+     * on the same date. Throws 409 Conflict with details if a clash is detected.
+     */
+    public void validateVehicleScheduleConflict(
+            LocalDate date,
+            LocalTime startTime,
+            Double durationHours,
+            Long vehicleId,
+            Long excludeBookingId) {
+        if (date == null || startTime == null || vehicleId == null) {
+            return;
+        }
+
+        double newDuration = (durationHours != null && durationHours > 0) ? durationHours : 3.0;
+        int newStartMin = startTime.getHour() * 60 + startTime.getMinute();
+        int newEndMin = newStartMin + (int) Math.round(newDuration * 60.0);
+
+        List<Booking> sameDayBookings = bookingRepository.findByBookingDateOrderByStartTimeAsc(date);
+        for (Booking existing : sameDayBookings) {
+            if (excludeBookingId != null && excludeBookingId.equals(existing.getId())) {
+                continue;
+            }
+            if (existing.getStatus() == Booking.BookingStatus.CANCELLED
+                    || existing.getStatus() == Booking.BookingStatus.DONE) {
+                continue;
+            }
+            if (existing.getStartTime() == null || existing.getVehicle() == null) {
+                continue;
+            }
+            if (!vehicleId.equals(existing.getVehicle().getId())) {
+                continue;
+            }
+
+            double existingDuration = (existing.getEstimatedDurationHours() != null && existing.getEstimatedDurationHours() > 0)
+                    ? existing.getEstimatedDurationHours()
+                    : 3.0;
+            int existingStartMin = existing.getStartTime().getHour() * 60 + existing.getStartTime().getMinute();
+            int existingEndMin = existingStartMin + (int) Math.round(existingDuration * 60.0);
+
+            boolean overlaps = newStartMin < existingEndMin && existingStartMin < newEndMin;
+            if (overlaps) {
+                String vehicleName = ((existing.getVehicle().getBrand() != null ? existing.getVehicle().getBrand() : "") + " "
+                        + (existing.getVehicle().getModel() != null ? existing.getVehicle().getModel() : "")).trim();
+                if (existing.getVehicle().getPlateNumber() != null && !existing.getVehicle().getPlateNumber().isBlank()) {
+                    vehicleName = (vehicleName + " (" + existing.getVehicle().getPlateNumber() + ")").trim();
+                }
+                if (vehicleName.isEmpty()) {
+                    vehicleName = "Kendaraan #" + vehicleId;
+                }
+                String existingRange = formatMinutes(existingStartMin) + "-" + formatMinutes(existingEndMin);
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Jadwal bentrok: " + vehicleName + " sudah memiliki jadwal pada Booking #"
+                                + existing.getId() + " (" + existingRange + ")"
+                );
+            }
+        }
     }
 
     /**
