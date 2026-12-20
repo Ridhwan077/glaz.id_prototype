@@ -79,6 +79,10 @@ export default function CalendarView() {
   const handleRescheduleSubmit = async (e) => {
     e.preventDefault();
     if (!selectedBooking) return;
+    if (selectedBooking.status === 'DONE') {
+      showToast('Booking yang sudah selesai (DONE) tidak dapat dijadwalkan ulang', 'error');
+      return;
+    }
 
     setActionLoading(true);
     try {
@@ -397,16 +401,18 @@ export default function CalendarView() {
                   <div className="flex items-center gap-3 self-end sm:self-center">
                     <StatusBadge status={b.status} />
                     <button
+                      disabled={b.status === 'DONE'}
                       onClick={(e) => {
                         e.stopPropagation();
+                        if (b.status === 'DONE') return;
                         setSelectedBooking(b);
                         setRescheduleDate(b.bookingDate);
                         setRescheduleTime(b.startTime ? b.startTime.substring(0, 5) : '09:00');
                         setRescheduleReason('');
                         setRescheduleModalOpen(true);
                       }}
-                      className="p-1.5 rounded bg-card-bg border border-border hover:border-warning/60 text-warning hover:bg-warning/18"
-                      title="Reschedule"
+                      className="p-1.5 rounded bg-card-bg border border-border hover:border-warning/60 text-warning hover:bg-warning/18 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-border disabled:hover:bg-card-bg"
+                      title={b.status === 'DONE' ? 'Booking selesai tidak dapat dijadwalkan ulang' : 'Reschedule'}
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
                     </button>
@@ -461,7 +467,10 @@ export default function CalendarView() {
               <Button
                 variant="outline"
                 size="sm"
+                disabled={selectedBooking.status === 'DONE'}
+                title={selectedBooking.status === 'DONE' ? 'Booking selesai tidak dapat dijadwalkan ulang' : 'Atur Ulang Jadwal'}
                 onClick={() => {
+                  if (selectedBooking.status === 'DONE') return;
                   setRescheduleDate(selectedBooking.bookingDate);
                   setRescheduleTime(selectedBooking.startTime ? selectedBooking.startTime.substring(0, 5) : '09:00');
                   setRescheduleReason('');

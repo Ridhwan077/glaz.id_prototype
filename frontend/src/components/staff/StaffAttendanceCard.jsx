@@ -8,6 +8,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import Button from '../ui/Button';
+import ConfirmDialog from '../ui/ConfirmDialog';
 import { attendanceAPI } from '../../services/api';
 import { useToast } from '../ui/Toast';
 import { getLocalIsoDate } from '../../utils/bookingHelpers';
@@ -17,6 +18,13 @@ const formatTime = (iso) => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '--:--';
   return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false });
+};
+
+const getElapsedMinutesSince = (iso) => {
+  if (!iso) return Infinity;
+  const inTime = new Date(iso).getTime();
+  if (!Number.isFinite(inTime)) return Infinity;
+  return (Date.now() - inTime) / 60000;
 };
 
 /**
@@ -31,6 +39,7 @@ export default function StaffAttendanceCard({ user, onAttendanceChange }) {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [confirmEarlyOut, setConfirmEarlyOut] = useState(false);
 
   const loadAttendance = useCallback(async () => {
     if (!staffId) return;
@@ -72,6 +81,7 @@ export default function StaffAttendanceCard({ user, onAttendanceChange }) {
     try {
       const res = await attendanceAPI.checkOut(staffId ? { staffId } : {});
       showToast('Absen pulang tercatat', 'success');
+      setConfirmEarlyOut(false);
       await loadAttendance();
       onAttendanceChange?.(res.data);
     } catch (err) {
@@ -79,6 +89,15 @@ export default function StaffAttendanceCard({ user, onAttendanceChange }) {
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleCheckOutClick = () => {
+    const elapsedMin = getElapsedMinutesSince(todayRecord?.checkInAt);
+    if (elapsedMin >= 0 && elapsedMin < 5) {
+      setConfirmEarlyOut(true);
+      return;
+    }
+    handleCheckOut();
   };
 
   const recentHistory = [...records]
@@ -134,7 +153,7 @@ export default function StaffAttendanceCard({ user, onAttendanceChange }) {
           )}
 
           {isCheckedIn && !isCheckedOut && (
-            <Button variant="secondary" size="sm" icon={LogOut} onClick={handleCheckOut} loading={busy}>
+            <Button variant="secondary" size="sm" icon={LogOut} onClick={handleCheckOutClick} loading={busy}>
               Absen Pulang
             </Button>
           )}
@@ -166,6 +185,18 @@ export default function StaffAttendanceCard({ user, onAttendanceChange }) {
           </span>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={confirmEarlyOut}
+        onClose={() => setConfirmEarlyOut(false)}
+        onConfirm={handleCheckOut}
+        title="Konfirmasi Absen Pulang Lebih Awal"
+        message="Anda baru saja melakukan absen masuk (kurang dari 5 menit yang lalu). Yakin ingin absen pulang sekarang? Data absen pulang tidak dapat diubah kembali."
+        confirmText="Ya, Absen Pulang"
+        cancelText="Batal"
+        variant="warning"
+        loading={busy}
+      />
     </div>
   );
 }

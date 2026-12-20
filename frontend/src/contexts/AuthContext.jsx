@@ -41,6 +41,34 @@ export function AuthProvider({ children }) {
     loadUser();
   }, [loadUser]);
 
+  // Keep open tabs in sync when another tab logs out or switches account/role.
+  useEffect(() => {
+    const handleStorageChange = (e) => {
+      if (e.key !== 'glazid_token' && e.key !== 'glazid_user' && e.key !== null) {
+        return;
+      }
+      const nextToken = localStorage.getItem('glazid_token');
+      const nextSavedUser = localStorage.getItem('glazid_user');
+      if (!nextToken || !nextSavedUser) {
+        setUser(null);
+        return;
+      }
+      try {
+        const parsed = normalizeUser(JSON.parse(nextSavedUser));
+        setUser((prev) => {
+          const prevKey = prev ? `${prev.id || ''}:${prev.username || ''}:${prev.role || ''}` : '';
+          const nextKey = parsed ? `${parsed.id || ''}:${parsed.username || ''}:${parsed.role || ''}` : '';
+          if (prevKey === nextKey) return prev;
+          return parsed;
+        });
+      } catch {
+        setUser(null);
+      }
+    };
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
+
   const login = async (username, password) => {
     const response = await authAPI.login(username, password);
     const { token, user: nestedUser, ...rest } = response.data || {};

@@ -148,6 +148,10 @@ export default function BookingList() {
   };
 
   const handleOpenReschedule = (b) => {
+    if (b.status === 'DONE') {
+      showToast('Booking yang sudah selesai (DONE) tidak dapat dijadwalkan ulang', 'error');
+      return;
+    }
     setSelectedBooking(b);
     setRescheduleForm({
       newDate: b.bookingDate,
@@ -641,8 +645,9 @@ export default function BookingList() {
 
                           <button
                             onClick={() => handleOpenReschedule(b)}
-                            className="p-1.5 rounded bg-card-bg border border-border hover:border-warning/60 text-warning hover:bg-warning/18 transition-colors cursor-pointer"
-                            title="Atur Ulang Jadwal (Reschedule)"
+                            disabled={b.status === 'DONE'}
+                            className="p-1.5 rounded bg-card-bg border border-border hover:border-warning/60 text-warning hover:bg-warning/18 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-border disabled:hover:bg-card-bg"
+                            title={b.status === 'DONE' ? 'Booking selesai tidak dapat dijadwalkan ulang' : 'Atur Ulang Jadwal (Reschedule)'}
                           >
                             <RefreshCw className="w-3.5 h-3.5" />
                           </button>
